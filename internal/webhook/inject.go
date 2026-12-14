@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	// InjectAnnotation opts a Pod into config injection. Absent or not
-	// "true" means the webhook leaves the Pod untouched.
-	InjectAnnotation = "muninn.io/inject"
+	// InjectLabel opts a Pod into config injection. Absent or not "true"
+	// means the webhook leaves the Pod untouched. A label so the webhook's
+	// registration can select on it, and the API server never sends other Pods.
+	InjectLabel = "muninn.io/inject"
 
 	volumeName           = "muninn-config"
 	mountPath            = "/etc/muninn"
@@ -34,9 +35,9 @@ type patchOperation struct {
 	Value any    `json:"value,omitempty"`
 }
 
-// ShouldInject reports whether pod opted in via InjectAnnotation
+// ShouldInject reports whether pod opted in via InjectLabel
 func ShouldInject(pod *corev1.Pod) bool {
-	return pod.GetAnnotations()[InjectAnnotation] == "true"
+	return pod.GetLabels()[InjectLabel] == "true"
 }
 
 // BuildPatch returns the JSON Patch operations needed to inject the shared
@@ -118,7 +119,7 @@ func csiSecretVolume(namespace string) corev1.Volume {
 //
 // The watching container must not be an ordinary entry in /spec/containers.
 // A Pod's ordinary containers must all exit for the Pod to succeed, so a
-// container that never exits keeps an annotated Job or CronJob Pod running
+// container that never exits keeps an opted-in Job or CronJob Pod running
 // forever. A native sidecar is excluded from that condition, which is what
 // makes injection safe for a Pod that is meant to finish.
 func initContainersOp(current []corev1.Container, namespace string, cfg *config.Config) *patchOperation {
@@ -150,7 +151,7 @@ func buildSidecarContainer(namespace string, cfg *config.Config) corev1.Containe
 // appVolumeMountOps mounts the shared volume(s) into every container the Pod
 // already had, so the application can read the resolved config file (and,
 // when refs is non-empty, the CSI-mounted secrets) with no manifest change
-// beyond the opt-in annotation. Indices index into the original containers
+// beyond the opt-in label. Indices index into the original containers
 // slice; containersOp only appends the sidecar, so existing positions stay
 // valid.
 //
@@ -284,7 +285,7 @@ func buildResolveContainer(name, namespace string, cfg *config.Config, watch boo
 		},
 		// A namespace with a ResourceQuota on cpu or memory rejects any Pod
 		// whose containers omit requests and limits, which would make merely
-		// annotating a Pod there un-creatable.
+		// labeling a Pod there un-creatable.
 		Resources: corev1.ResourceRequirements{
 			Requests: corev1.ResourceList{
 				corev1.ResourceCPU:    resource.MustParse("10m"),

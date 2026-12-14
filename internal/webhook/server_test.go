@@ -72,7 +72,7 @@ func TestNewServer_ValidCert_ConfiguresServer(t *testing.T) {
 }
 
 // Readiness has to track cache sync, not just process liveness: an unsynced
-// replica admits annotated Pods without injecting into them, so routing to it
+// replica admits opted-in Pods without injecting into them, so routing to it
 // silently drops injection for every Pod created in that window.
 func TestNewServer_ReadyzTracksCacheSync(t *testing.T) {
 	certPath, keyPath := generateSelfSignedCert(t, t.TempDir())

@@ -22,7 +22,7 @@ var Module = fx.Options(
 )
 
 // validateInjectConfig rejects configuration the injected containers cannot
-// work without. Without an image the API server rejects every annotated Pod for
+// work without. Without an image the API server rejects every opted-in Pod for
 // an empty container image, and that error is reported against the consumer's
 // Pod rather than against the webhook that produced it.
 func validateInjectConfig(cfg *config.Config) error {

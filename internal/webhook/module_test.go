@@ -79,7 +79,7 @@ func TestModule_StartsAndServesRealHTTPS(t *testing.T) {
 		Timeout:   2 * time.Second,
 	}
 
-	body := `{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{"uid":"test-uid"}}`
+	body := `{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{"uid":"test-uid","object":{"apiVersion":"v1","kind":"Pod","metadata":{"name":"plain"}}}}`
 	resp, err := client.Post("https://"+addr+"/mutate", "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatalf("POST /mutate: %v", err)
@@ -101,7 +101,7 @@ func TestModule_StartsAndServesRealHTTPS(t *testing.T) {
 
 func TestValidateInjectConfig(t *testing.T) {
 	if err := validateInjectConfig(&config.Config{}); err == nil {
-		t.Error("expected an error for an empty InjectImage: annotated Pods would be rejected for an empty container image")
+		t.Error("expected an error for an empty InjectImage: opted-in Pods would be rejected for an empty container image")
 	}
 	if err := validateInjectConfig(&config.Config{InjectImage: "localhost/muninn:latest"}); err != nil {
 		t.Errorf("expected no error once an image is set, got %v", err)
