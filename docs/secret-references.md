@@ -60,7 +60,7 @@ The object the driver creates *per* Pod to track mount state
 (`SecretProviderClassPodStatus`) belongs to the driver, is owner-referenced to
 the Pod, and is never touched by Muninn.
 
-A Pod opts in through the same `muninn.io/inject: "true"` annotation, and its
+A Pod opts in through the same `muninn.io/inject: "true"` label, and its
 `ServiceAccount` must be bound to a role in the secret store. That binding is
 configured once per namespace, not per secret.
 

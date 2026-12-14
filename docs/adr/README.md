@@ -24,3 +24,4 @@ listed here, lives in [`../design.md`](../design.md).
 | [0015](0015-opt-in-subcharts.md) | Cluster-singleton prerequisites ship as opt-in dependencies, default off |
 | [0016](0016-two-branch-release-model.md) | Prereleases from `develop`, official releases from `main` |
 | [0017](0017-chart-version-follows-release.md) | The chart is versioned with the release that publishes it |
+| [0018](0018-label-opt-in.md) | Pods opt in to injection through a label the webhook registration selects on |

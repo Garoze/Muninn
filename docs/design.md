@@ -560,16 +560,26 @@ The gRPC API requires a consumer to embed a client and call it, a real,
 if small, integration cost. The admission webhook exists to remove that
 cost entirely for consumers who would rather read a file.
 
-**Decision:** A Pod opts in via an annotation
-(`muninn.io/inject: "true"`), checked at admission time; unannotated Pods
-are never touched.
+**Decision:** A Pod opts in with a label (`muninn.io/inject: "true"`),
+and the webhook's registration selects on that label, so the API server
+sends the webhook only the Pods that opted in.
 
-**Motivation:** The webhook is registered against every Pod create in
-the cluster (there is no way to scope it to only annotated Pods without
-first inspecting the Pod), so the injection behavior itself has to be
-opt-in at the object level, not at the webhook-registration level.
+**Motivation:** A webhook registration can be scoped by labels, which the
+API server evaluates before making any call, but not by annotations.
+Registering against every Pod create and checking the opt-in inside the
+webhook made every Pod in the cluster depend on the webhook's
+availability under `failurePolicy: Fail`, including the Pods of the
+certificate issuer the webhook itself depends on. Selecting on a label
+limits that dependency to the workloads that asked for it. See
+[ADR-0018](adr/0018-label-opt-in.md).
 
 **Alternatives considered:**
+- An annotation, checked by the webhook at admission. Rejected: the
+  registration then has to receive every Pod create, and an outage blocks
+  Pods that never asked for injection.
+- `failurePolicy: Ignore` by default. Rejected: it removes the blast
+  radius by making injection best-effort, so an opted-in Pod can start
+  without its configuration and nothing reports it.
 - A namespace-level opt-in (a label on the namespace, matched via the
   webhook's own `namespaceSelector`). Rejected as the sole mechanism:
   it would opt in every Pod in a namespace uniformly, when the actual
@@ -856,17 +866,18 @@ than on every change, a deliberate cost/signal tradeoff for a check
 that's expensive to run continuously.
 
 **Decision:** The admission webhook's core admission-time behavior: does
-an annotated Pod actually get injected, does the sidecar rewrite the file
+a labeled Pod actually get injected, does the sidecar rewrite the file
 on drift: is exercised by an automated end-to-end test against a real
 cluster with the webhook registered for real, not only through unit
 tests against the patch-building logic in isolation. A second, heavier
 automated tier additionally exercises the CSI secret-delivery path: a
 webhook-generated (not hand-written) secret-provisioning object, and a
 real secret landing in the same Pod as its config, against a disposable
-cluster provisioned for that test run. Two narrower claims: does an
-*unannotated* Pod schedule untouched, does `failurePolicy: Fail` avoid
-collateral blast radius across unrelated Pods: remain verified manually
-against a real cluster rather than automated.
+cluster provisioned for that test run. That a Pod without the opt-in
+label is untouched, and that `failurePolicy: Fail` reaches no other Pod,
+follow from the registration's label selector, which the chart's tests
+assert; the end-to-end tier also checks that a Pod carrying the key only
+as an annotation is admitted unchanged.
 
 **Motivation:** Unit tests against the patch-building logic (and they
 exist, including idempotency and content assertions, not just
@@ -874,9 +885,9 @@ presence-of-a-patch checks) can verify the JSON Patch a request produces
 is structurally correct. They cannot verify that a real Kubernetes API
 server accepts that patch, that a real `kubelet` can actually start the
 resulting Pod spec, that a real CSI driver can actually mount a secret
-from the object the webhook generated, or that an unrelated, unannotated
-Pod's admission is unaffected: claims that only hold if demonstrated
-against the real admission path, not approximated.
+from the object the webhook generated, or that a Pod without the label
+is admitted unchanged: claims that only hold if demonstrated against the
+real admission path, not approximated.
 
 **Alternatives considered:**
 - Rely on unit tests against the patch-building logic alone. Rejected:
@@ -887,20 +898,14 @@ against the real admission path, not approximated.
   kubelet distinguishes. Each is caught by sending a real admission
   request through a real webhook server, or attempting a real mount
   through a real driver, and by nothing cheaper.
-- Automate the remaining manual-only claims (unannotated-Pod-untouched,
-  `failurePolicy` blast radius) the same way: considered, not yet done;
-  no design obstacle, just not built.
 
-**Tradeoffs:** The two still-manual claims require a real cluster, a
-registered `MutatingWebhookConfiguration`, and manual cleanup afterward,
-with no CI signal protecting them from regressing silently. The
-automated tiers are also not wired into CI: they need a real cluster
-(and, for the CSI tier, `kind`/`helm`/a container engine on top of
-that), but do at least run on demand without a human driving each step.
-The unit-level patch tests still run in CI and catch regressions in the
-patch-building logic itself; the automated end-to-end tiers catch the
-class of defect those tests structurally cannot, and the two remaining
-manual claims catch what even those can't yet.
+**Tradeoffs:** The automated end-to-end tiers are not wired into CI:
+they need a real cluster (and, for the CSI tier, `kind`/`helm`/a
+container engine on top of that), but run on demand without a human
+driving each step. The unit-level patch tests and the chart's tests still
+run in CI, catching regressions in the patch-building logic and in the
+registration's selector; the end-to-end tiers catch the class of defect
+those tests structurally cannot.
 
 Below all of these, the domain layer's resolution logic, the transport
 layer's request/response translation, and the webhook's patch-building
