@@ -319,8 +319,30 @@ opt-in dependency - see
 [`docs/deployment.md`](deployment.md) for the three modes and
 [ADR-0015](adr/0015-opt-in-subcharts.md) for why that dependency is off
 by default. A fresh cluster enabling it needs the two-phase install
-described there: cert-manager's own webhook must be serving before a
-`Certificate` is admitted.
+described there: cert-manager's own webhook must be serving, and trusted
+by the API server, before a `Certificate` is admitted.
+
+## `helm install` fails calling cert-manager's webhook
+
+**Symptom:** Installing the chart shortly after cert-manager fails with
+`failed calling webhook "webhook.cert-manager.io"` and `x509: certificate
+signed by unknown authority` for the webhook's `Certificate` and
+`Issuer`. Afterwards, Pod creation outside `kube-system` and the release
+namespace may fail with `failed calling webhook "mutate.muninn.io"`.
+
+**Cause:** cert-manager's Pods report ready before its CA bundle is
+injected into its webhook configuration, and until then the API server
+does not trust that webhook. `helm --wait` and `kubectl wait
+--for=condition=Available` both return inside that window. The failed
+install has already registered Muninn's own webhook, whose Pod cannot
+start without the certificate that was refused; under `failurePolicy:
+Fail`, that rejects Pod creation wherever the webhook applies, including
+cert-manager's own Pods when they restart.
+
+**Fix:** Uninstall the failed release, which removes that registration.
+Wait until cert-manager admits requests, with `cmctl check api
+--wait=2m`, then install again. The two-phase install `values.yaml`
+documents runs the same check between its phases.
 
 ## Webhook rejects every Pod after an upgrade
 
