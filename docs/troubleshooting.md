@@ -113,7 +113,7 @@ test-integration`.
 
 ## Pod stuck in `ContainerCreating` with a `FailedMount` event
 
-**Symptom:** An annotated Pod is admitted, its `SecretProviderClass`
+**Symptom:** A labeled Pod is admitted, its `SecretProviderClass`
 exists, but the Pod never starts. `kubectl describe pod` shows a
 `FailedMount` warning naming the `secrets-store.csi.k8s.io` driver.
 
@@ -175,7 +175,22 @@ which is what renders that role and its binding. The integration tier covers
 both directions of this against an RBAC-enforcing API server, so
 `make test-integration` reproduces it without a cluster.
 
-## An annotated Pod has no `/mnt/secrets-store`
+## A Pod starts without `/etc/muninn/config.yaml`
+
+**Symptom:** A Pod that should receive configuration starts normally,
+but has no `/etc/muninn/config.yaml`, no `muninn-resolve-init` init
+container, and no event from the webhook. Its manifest sets
+`muninn.io/inject: "true"`.
+
+**Cause:** The key is set as an annotation. The opt-in is a label, and
+the webhook's registration selects on labels, so the API server never
+sends the Pod to the webhook. Earlier releases read the annotation; see
+[ADR-0018](adr/0018-label-opt-in.md).
+
+**Fix:** Set `muninn.io/inject: "true"` under `metadata.labels` - on the
+Pod template, for a Deployment or a Job - and recreate the Pod.
+
+## A labeled Pod has no `/mnt/secrets-store`
 
 **Symptom:** Config lands at `/etc/muninn/config.yaml` as expected, but
 the secrets mount is absent entirely and no `SecretProviderClass` was
@@ -343,8 +358,8 @@ by the API server, before a `Certificate` is admitted.
 **Symptom:** Installing the chart shortly after cert-manager fails with
 `failed calling webhook "webhook.cert-manager.io"` and `x509: certificate
 signed by unknown authority` for the webhook's `Certificate` and
-`Issuer`. Afterwards, Pod creation outside `kube-system` and the release
-namespace may fail with `failed calling webhook "mutate.muninn.io"`.
+`Issuer`. Afterwards, creating a Pod labeled to opt in may fail with
+`failed calling webhook "mutate.muninn.io"`.
 
 **Cause:** cert-manager's Pods report ready before its CA bundle is
 injected into its webhook configuration, and until then the API server
@@ -352,19 +367,17 @@ does not trust that webhook. `helm --wait` and `kubectl wait
 --for=condition=Available` both return inside that window. The failed
 install has already registered Muninn's own webhook, whose Pod cannot
 start without the certificate that was refused; under `failurePolicy:
-Fail`, that rejects Pod creation wherever the webhook applies, including
-cert-manager's own Pods when they restart.
+Fail`, that rejects every Pod that opted in.
 
 **Fix:** Uninstall the failed release, which removes that registration.
 Wait until cert-manager admits requests, with `cmctl check api
 --wait=2m`, then install again. The two-phase install `values.yaml`
 documents runs the same check between its phases.
 
-## Webhook rejects every Pod after an upgrade
+## Webhook rejects every labeled Pod after an upgrade
 
-**Symptom:** Installation was working. After a chart upgrade, Pod
-creation fails with a TLS error naming an unknown authority, and the
-webhook's own Pods may fail to reschedule.
+**Symptom:** Installation was working. After a chart upgrade, creating a
+Pod labeled to opt in fails with a TLS error naming an unknown authority.
 
 **Cause:** The self-signed certificate mode generates its certificate
 authority at install time. An upgrade regenerates it, while the
@@ -378,7 +391,7 @@ the configuration and the certificate are generated together.
 
 ## Pod stuck in `ContainerCreating` after enabling secrets
 
-**Symptom:** With secret delivery enabled, an annotated Pod never starts
+**Symptom:** With secret delivery enabled, a labeled Pod never starts
 and its events report a failed mount referring to a `SecretProviderClass`
 or a CSI driver.
 

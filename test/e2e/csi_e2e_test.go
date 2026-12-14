@@ -187,10 +187,9 @@ EOF
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "netrunner",
-			Namespace:   "arasaka",
-			Labels:      map[string]string{"app": "netrunner"},
-			Annotations: map[string]string{"muninn.io/inject": "true"},
+			Name:      "netrunner",
+			Namespace: "arasaka",
+			Labels:    map[string]string{"app": "netrunner", "muninn.io/inject": "true"},
 		},
 		Spec: corev1.PodSpec{
 			ServiceAccountName: "default",

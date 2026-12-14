@@ -14,19 +14,21 @@ import (
 func TestShouldInject(t *testing.T) {
 	tests := []struct {
 		name        string
+		labels      map[string]string
 		annotations map[string]string
 		want        bool
 	}{
-		{"no annotations", nil, false},
-		{"annotation absent", map[string]string{"other": "true"}, false},
-		{"annotation false", map[string]string{InjectAnnotation: "false"}, false},
-		{"annotation not exactly true", map[string]string{InjectAnnotation: "yes"}, false},
-		{"annotation true", map[string]string{InjectAnnotation: "true"}, true},
+		{"no labels", nil, nil, false},
+		{"label absent", map[string]string{"other": "true"}, nil, false},
+		{"label false", map[string]string{InjectLabel: "false"}, nil, false},
+		{"label not exactly true", map[string]string{InjectLabel: "yes"}, nil, false},
+		{"label true", map[string]string{InjectLabel: "true"}, nil, true},
+		{"annotation alone is not an opt-in", nil, map[string]string{InjectLabel: "true"}, false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: tt.annotations}}
+			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Labels: tt.labels, Annotations: tt.annotations}}
 			if got := ShouldInject(pod); got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
@@ -108,7 +110,7 @@ func TestBuildPatch_FreshPod_AddsVolumeInitSidecarAndAppMount(t *testing.T) {
 
 	// The watching container is a native sidecar: an init container carrying
 	// restartPolicy: Always, ordered after the one-shot resolve. It must not
-	// be an ordinary container, or an annotated Job Pod would never complete.
+	// be an ordinary container, or an opted-in Job Pod would never complete.
 	if _, ok := byPath["/spec/containers"]; ok {
 		t.Error("the sidecar must not be added to /spec/containers")
 	}
@@ -462,7 +464,7 @@ func stringSlicesEqual(a, b []string) bool {
 }
 
 // A Pod's ordinary containers must all exit for the Pod to succeed, so a
-// watching container placed among them keeps an annotated Job or CronJob Pod
+// watching container placed among them keeps an opted-in Job or CronJob Pod
 // running forever - the webhook matches every Pod CREATE, and nothing rejects
 // a Job that opts in. As a native sidecar it is excluded from that condition,
 // which is what makes injection safe for a Pod meant to finish.

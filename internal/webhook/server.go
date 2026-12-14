@@ -48,7 +48,7 @@ func NewServer(cfg *config.Config, h *Handler, log *zap.Logger, tp *sdktrace.Tra
 	})
 
 	// Readiness additionally requires a synced config cache. Until then the
-	// handler admits annotated Pods without injecting anything, so routing to
+	// handler admits opted-in Pods without injecting anything, so routing to
 	// this replica would silently skip injection for every Pod created in the
 	// window.
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {

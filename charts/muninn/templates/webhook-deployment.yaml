@@ -53,7 +53,7 @@ spec:
             periodSeconds: 10
             failureThreshold: 3
           # Gated on informer cache sync: until it completes, this replica
-          # admits annotated Pods without injecting into them, so it must stay
+          # admits opted-in Pods without injecting into them, so it must stay
           # out of the Service's endpoints rather than serve admission early.
           readinessProbe:
             httpGet:
