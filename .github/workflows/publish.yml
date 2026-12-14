@@ -89,6 +89,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # A chart version names one release and is published once. A run for a
+      # tag whose chart is already out stops here, before anything is pushed;
+      # any answer other than "not found" stops it too, since an unreachable
+      # registry proves nothing either way.
+      - name: refuse to republish a chart version
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          if out=$(helm show chart "oci://${{ env.CHARTS }}/muninn" --version "${tag#v}" 2>&1); then
+            echo "chart ${tag#v} is already published, and a published version is never replaced" >&2
+            exit 1
+          fi
+          if ! grep -q ': not found$' <<< "$out"; then
+            echo "$out" >&2
+            exit 1
+          fi
       # :latest is reserved for an official release cut on main. Matching an
       # exact vMAJOR.MINOR.PATCH excludes every prerelease shape by
       # construction; excluding one suffix instead only excludes the shapes
@@ -190,8 +205,7 @@ jobs:
           jq -e '.[0].verificationResult.statement.predicateType == "https://slsa.dev/provenance/v1"' \
             provenance-attestation.json > /dev/null
       # These repos are only needed to vendor the opt-in subchart archives
-      # into the package below - the chart's own version is independent of
-      # this tag and comes from Chart.yaml, unrelated to the image tags above.
+      # into the package below.
       - name: register subchart repositories
         run: |
           helm repo add jetstack https://charts.jetstack.io
@@ -201,17 +215,15 @@ jobs:
       # helm push has no --image-refs equivalent, so the digest to sign is
       # parsed from its own stdout instead of a written file.
       #
-      # appVersion is stamped from the release being published rather than
-      # read from Chart.yaml: it describes the application the chart
-      # deploys, so a value maintained by hand goes stale the first time a
-      # release ships without anyone remembering it. The chart's own version
-      # still comes from Chart.yaml, and is independent of this tag.
+      # version and appVersion are both the release being published, which
+      # makes the image the chart deploys by default the one pushed above.
+      # Chart.yaml holds placeholders for both.
       - name: package and push chart
         id: chart
         run: |
-          app_version="${{ inputs.tag || github.ref_name }}"
-          helm package charts/muninn -d /tmp --app-version "${app_version#v}"
-          version=$(helm show chart charts/muninn | awk -F': ' '/^version:/{print $2}')
+          tag="${{ inputs.tag || github.ref_name }}"
+          version="${tag#v}"
+          helm package charts/muninn -d /tmp --version "$version" --app-version "$version"
           output=$(helm push "/tmp/muninn-${version}.tgz" oci://${{ env.CHARTS }} 2>&1 | tee /dev/stderr)
           digest=$(echo "$output" | grep -oP 'Digest: \Ksha256:[0-9a-f]+')
           echo "digest=$digest" >> "$GITHUB_OUTPUT"

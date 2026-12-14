@@ -2,14 +2,11 @@ apiVersion: v2
 name: muninn
 description: Kubernetes-native runtime configuration resolver
 type: application
-# Bumped whenever anything under charts/ changes, independently of the
-# application's own version below.
-version: 0.3.2
-# The application version this chart deploys by default. Stamped at package
-# time from the release being published, so a published chart always states
-# the release it shipped with; the value here is the fallback for a chart
-# built straight from the working tree.
-appVersion: "0.2.2"
+# Placeholders: publishing stamps both from the release tag, so a chart
+# version is the release it shipped with and deploys that release's image
+# by default. See docs/adr/0017-chart-version-follows-release.md.
+version: 0.0.0
+appVersion: "0.0.0"
 # The webhook injects its watching container as a native sidecar - an init
 # container carrying restartPolicy: Always - which went GA in 1.29 and is what
 # keeps an annotated Job Pod able to complete. livenessProbe.grpc, the previous

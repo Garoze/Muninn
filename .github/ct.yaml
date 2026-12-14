@@ -2,6 +2,9 @@ remote: origin
 target-branch: develop
 chart-dirs:
   - charts
+# Chart.yaml's version is a placeholder that publishing stamps from the
+# release tag, so there is no bump for a pull request to make.
+check-version-increment: false
 validate-maintainers: false
 validate-chart-schema: false
 lint-conf: .github/lintconf.yaml
