@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3-alpha.1](https://github.com/Garoze/Muninn/compare/v0.3.3-alpha...v0.3.3-alpha.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** build with Go 1.26.12 ([37fa78a](https://github.com/Garoze/Muninn/commit/37fa78a58a4b9649780f0ec78661e53be8ad8fbf))
+
 ## [0.3.3-alpha](https://github.com/Garoze/Muninn/compare/v0.3.2...v0.3.3-alpha) (2026-12-14)
 
 
