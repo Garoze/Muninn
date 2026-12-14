@@ -110,6 +110,10 @@ The first prerelease after a release carries no increment, and the ones
 after it do. Both shapes are prereleases and neither ever receives the
 floating `latest` tag, which is reserved for an exact three-part version.
 
+The chart is published under the release's version, once, and deploys
+that release's image by default. Its version in the source is a
+placeholder, so a change under `charts/` needs no version bump.
+
 **Official releases are cut deliberately**, by dispatching the release
 workflow from `main` with the version to cut. It consolidates the
 prerelease changelog entries into one, tags, publishes, and merges `main`
