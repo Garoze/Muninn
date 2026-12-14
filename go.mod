@@ -2,6 +2,8 @@ module github.com/garoze/muninn
 
 go 1.26.6
 
+toolchain go1.26.12
+
 require (
 	github.com/go-logr/zapr v1.3.0
 	github.com/prometheus/client_golang v1.25.0
