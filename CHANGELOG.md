@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.4-alpha](https://github.com/Garoze/Muninn/compare/v0.3.3...v0.3.4-alpha) (2026-12-14)
+## 0.3.4 (2026-12-14)
 
 
 ### Features
