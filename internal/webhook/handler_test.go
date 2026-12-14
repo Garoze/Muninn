@@ -47,7 +47,7 @@ func newTestHandlerWithMetrics(t *testing.T) (*Handler, *observability.Metrics) 
 func TestServeHTTP_ValidReview_AllowsAndEchoesUID(t *testing.T) {
 	h := newTestHandler(t)
 
-	body := `{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{"uid":"test-uid-123"}}`
+	body := `{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{"uid":"test-uid-123","object":{"apiVersion":"v1","kind":"Pod","metadata":{"name":"plain"}}}}`
 	req := httptest.NewRequest(http.MethodPost, "/mutate", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 
@@ -72,9 +72,9 @@ func TestServeHTTP_ValidReview_AllowsAndEchoesUID(t *testing.T) {
 	}
 }
 
-// TestServeHTTP_MissingObject_AllowsUnmodified covers a request with no
-// "object" field - must skip injection and allow, not block admission.
-func TestServeHTTP_MissingObject_AllowsUnmodified(t *testing.T) {
+// A request with no "object" field has no Pod to read: only Pods that opted
+// in reach the webhook, so it is denied rather than admitted uninjected.
+func TestServeHTTP_MissingObject_Denies(t *testing.T) {
 	h := newTestHandler(t)
 
 	body := `{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{"uid":"no-object"}}`
@@ -91,8 +91,11 @@ func TestServeHTTP_MissingObject_AllowsUnmodified(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &review); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if review.Response == nil || !review.Response.Allowed {
-		t.Fatalf("expected Allowed: true, got %+v", review.Response)
+	if review.Response == nil || review.Response.Allowed {
+		t.Fatalf("expected Allowed: false, got %+v", review.Response)
+	}
+	if review.Response.Result == nil || !strings.Contains(review.Response.Result.Message, "cannot decode the Pod") {
+		t.Errorf("expected a decode failure message, got %+v", review.Response.Result)
 	}
 	if review.Response.Patch != nil {
 		t.Errorf("expected no patch, got %s", review.Response.Patch)
@@ -129,19 +132,19 @@ func admissionReviewBodyDryRun(t *testing.T, uid, namespace string, pod *corev1.
 	return out
 }
 
-func TestServeHTTP_AnnotatedPod_InjectsPatch(t *testing.T) {
+func TestServeHTTP_LabeledPod_InjectsPatch(t *testing.T) {
 	h := newTestHandler(t)
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "my-pod",
-			Annotations: map[string]string{InjectAnnotation: "true"},
+			Name:   "my-pod",
+			Labels: map[string]string{InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},
 		},
 	}
-	body := admissionReviewBody(t, "annotated", "ns1", pod)
+	body := admissionReviewBody(t, "labeled", "ns1", pod)
 
 	req := httptest.NewRequest(http.MethodPost, "/mutate", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -160,7 +163,7 @@ func TestServeHTTP_AnnotatedPod_InjectsPatch(t *testing.T) {
 		t.Fatalf("expected Allowed: true, got %+v", review.Response)
 	}
 	if review.Response.Patch == nil {
-		t.Fatal("expected a non-nil patch for an annotated Pod")
+		t.Fatal("expected a non-nil patch for a labeled Pod")
 	}
 	if review.Response.PatchType == nil || *review.Response.PatchType != admissionv1.PatchTypeJSONPatch {
 		t.Errorf("PatchType: got %v, want JSONPatch", review.Response.PatchType)
@@ -193,7 +196,7 @@ func TestServeHTTP_AnnotatedPod_InjectsPatch(t *testing.T) {
 		t.Errorf("initContainers op value: got %+v", initOp.Value)
 	}
 	// The watching container is a native sidecar, so it belongs here rather
-	// than among the Pod's own containers, where it would keep an annotated
+	// than among the Pod's own containers, where it would keep an opted-in
 	// Job Pod from ever completing.
 	if initContainers[1].RestartPolicy == nil || *initContainers[1].RestartPolicy != corev1.ContainerRestartPolicyAlways {
 		t.Error("sidecar must carry restartPolicy: Always")
@@ -204,7 +207,7 @@ func TestServeHTTP_AnnotatedPod_InjectsPatch(t *testing.T) {
 	}
 }
 
-func TestServeHTTP_UnannotatedPod_NoPatch(t *testing.T) {
+func TestServeHTTP_UnlabeledPod_NoPatch(t *testing.T) {
 	h := newTestHandler(t)
 
 	pod := &corev1.Pod{
@@ -213,7 +216,7 @@ func TestServeHTTP_UnannotatedPod_NoPatch(t *testing.T) {
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},
 		},
 	}
-	body := admissionReviewBody(t, "unannotated", "ns1", pod)
+	body := admissionReviewBody(t, "unlabeled", "ns1", pod)
 
 	req := httptest.NewRequest(http.MethodPost, "/mutate", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -228,7 +231,7 @@ func TestServeHTTP_UnannotatedPod_NoPatch(t *testing.T) {
 		t.Fatalf("expected Allowed: true, got %+v", review.Response)
 	}
 	if review.Response.Patch != nil {
-		t.Errorf("expected no patch for an unannotated Pod, got %s", review.Response.Patch)
+		t.Errorf("expected no patch for an unlabeled Pod, got %s", review.Response.Patch)
 	}
 }
 
@@ -248,12 +251,17 @@ func TestServeHTTP_MalformedJSON_ReturnsBadRequest(t *testing.T) {
 func TestServeHTTP_RecordsMetrics(t *testing.T) {
 	h, m := newTestHandlerWithMetrics(t)
 
-	allowedBody := `{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{"uid":"x"}}`
+	allowedBody := `{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{"uid":"x","object":{"apiVersion":"v1","kind":"Pod","metadata":{"name":"plain"}}}}`
+	deniedBody := `{"apiVersion":"admission.k8s.io/v1","kind":"AdmissionReview","request":{"uid":"y"}}`
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mutate", strings.NewReader(allowedBody)))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mutate", strings.NewReader(deniedBody)))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mutate", strings.NewReader("not json")))
 
 	if got := testutil.ToFloat64(m.WebhookRequestsTotal.WithLabelValues("allowed")); got != 1 {
 		t.Errorf("allowed count: got %v, want 1", got)
+	}
+	if got := testutil.ToFloat64(m.WebhookRequestsTotal.WithLabelValues("denied")); got != 1 {
+		t.Errorf("denied count: got %v, want 1", got)
 	}
 	if got := testutil.ToFloat64(m.WebhookRequestsTotal.WithLabelValues("error")); got != 1 {
 		t.Errorf("error count: got %v, want 1", got)
@@ -263,19 +271,19 @@ func TestServeHTTP_RecordsMetrics(t *testing.T) {
 	}
 }
 
-func TestServeHTTP_AnnotatedPod_RecordsInjection(t *testing.T) {
+func TestServeHTTP_LabeledPod_RecordsInjection(t *testing.T) {
 	h, m := newTestHandlerWithMetrics(t)
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "my-pod",
-			Annotations: map[string]string{InjectAnnotation: "true"},
+			Name:   "my-pod",
+			Labels: map[string]string{InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},
 		},
 	}
-	body := admissionReviewBody(t, "annotated", "ns1", pod)
+	body := admissionReviewBody(t, "labeled", "ns1", pod)
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mutate", bytes.NewReader(body)))
 
 	if got := testutil.ToFloat64(m.WebhookInjectionsTotal); got != 1 {
@@ -312,7 +320,9 @@ func TestServeHTTP_SetsJSONContentType(t *testing.T) {
 	}
 }
 
-func TestServerHTTP_CacheNotSynced_SkipInjectionButAllows(t *testing.T) {
+// Until the webhook's own cache has synced, an opted-in Pod is denied rather
+// than admitted without its configuration; its controller retries the create.
+func TestServeHTTP_CacheNotSynced_Denies(t *testing.T) {
 	m := observability.NewMetrics(prometheus.NewRegistry())
 	svc := app.NewDiscoveryService(&config.Config{}, zap.NewNop(), nil)
 	c := fake.NewClientBuilder().WithScheme(testSPCScheme(t)).Build()
@@ -320,8 +330,8 @@ func TestServerHTTP_CacheNotSynced_SkipInjectionButAllows(t *testing.T) {
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "my-pod",
-			Annotations: map[string]string{InjectAnnotation: "true"},
+			Name:   "my-pod",
+			Labels: map[string]string{InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},
@@ -343,8 +353,11 @@ func TestServerHTTP_CacheNotSynced_SkipInjectionButAllows(t *testing.T) {
 		t.Fatalf("decode response: %v", err)
 	}
 
-	if review.Response == nil || !review.Response.Allowed {
-		t.Fatalf("expected Allowed: true, got %+v", review.Response)
+	if review.Response == nil || review.Response.Allowed {
+		t.Fatalf("expected Allowed: false, got %+v", review.Response)
+	}
+	if review.Response.Result == nil || !strings.Contains(review.Response.Result.Message, "not synced") {
+		t.Errorf("expected a not-synced message, got %+v", review.Response.Result)
 	}
 
 	if review.Response.Patch != nil {
@@ -376,8 +389,8 @@ func TestServeHTTP_ReconcileSucceeds_InjectsCSIVolume(t *testing.T) {
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "my-pod",
-			Annotations: map[string]string{InjectAnnotation: "true"},
+			Name:   "my-pod",
+			Labels: map[string]string{InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},
@@ -438,8 +451,8 @@ func TestServeHTTP_DryRun_CreateMode_WritesNothingButStillPatches(t *testing.T) 
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "my-pod",
-			Annotations: map[string]string{InjectAnnotation: "true"},
+			Name:   "my-pod",
+			Labels: map[string]string{InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},
@@ -481,8 +494,8 @@ func TestServeHTTP_DryRun_ReferenceMode_StillDeniesOnMismatch(t *testing.T) {
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "my-pod",
-			Annotations: map[string]string{InjectAnnotation: "true"},
+			Name:   "my-pod",
+			Labels: map[string]string{InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},
@@ -513,8 +526,8 @@ func TestServeHTTP_ReconcileFails_DeniesAdmission(t *testing.T) {
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "my-pod",
-			Annotations: map[string]string{InjectAnnotation: "true"},
+			Name:   "my-pod",
+			Labels: map[string]string{InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},
@@ -554,7 +567,7 @@ func TestServeHTTP_ReconcileFails_DeniesAdmission(t *testing.T) {
 	}
 }
 
-// An annotated Pod whose configuration cannot be resolved must be denied, not
+// An opted-in Pod whose configuration cannot be resolved must be denied, not
 // admitted uninjected. Admitting it produces a Pod with neither its
 // configuration nor - where the namespace carries secret references - its
 // secrets mount, with nothing in the Pod to say so. The reconcile branch
@@ -577,8 +590,8 @@ func TestServeHTTP_ResolveFails_DeniesAdmission(t *testing.T) {
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "my-pod",
-			Annotations: map[string]string{InjectAnnotation: "true"},
+			Name:   "my-pod",
+			Labels: map[string]string{InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},
@@ -623,8 +636,8 @@ func TestServeHTTP_AlreadyInjectedPod_NoPatchNoInjectionMetric(t *testing.T) {
 
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "my-pod",
-			Annotations: map[string]string{InjectAnnotation: "true"},
+			Name:   "my-pod",
+			Labels: map[string]string{InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Volumes: []corev1.Volume{

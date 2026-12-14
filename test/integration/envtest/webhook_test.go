@@ -139,12 +139,12 @@ func TestWebhookResolvesOwnCache_NoServeDependency(t *testing.T) {
 		t.Errorf("Resolve()[DB_HOST] = %v, want postgres.night-city.svc (got %v)", got["DB_HOST"], got)
 	}
 
-	// Round-trip through the real admission path: an annotated Pod in the
+	// Round-trip through the real admission path: a labeled Pod in the
 	// same namespace should get injected now that the cache is synced.
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "netrunner",
-			Annotations: map[string]string{webhookModule.InjectAnnotation: "true"},
+			Name:   "netrunner",
+			Labels: map[string]string{webhookModule.InjectLabel: "true"},
 		},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "example/app:latest"}},

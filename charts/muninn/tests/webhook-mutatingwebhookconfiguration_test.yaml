@@ -11,6 +11,14 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: receives only Pods labeled to opt in
+    asserts:
+      - equal:
+          path: webhooks[0].objectSelector
+          value:
+            matchLabels:
+              muninn.io/inject: "true"
+
   - it: excludes kube-system and the default release namespace
     asserts:
       - equal:

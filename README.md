@@ -41,7 +41,7 @@ flowchart LR
 - **gRPC discovery API.** `Query` for named keys, `Resolve` for a whole
   namespace, `Describe` for the active sources' shape. Server reflection is
   registered; TLS is opt-in.
-- **Admission webhook injection.** An annotated Pod receives the resolved
+- **Admission webhook injection.** A labeled Pod receives the resolved
   configuration as a file, kept current in place, with no client code in the
   workload.
 - **Secret references.** Configuration carries references to secrets rather
@@ -178,13 +178,15 @@ A mutating admission webhook resolves a namespace at Pod admission and writes
 the result to a volume the Pod's own containers mount. The application reads
 `/etc/muninn/config.yaml`; a sidecar refreshes that file in place as
 configuration changes, so no restart and no gRPC client are involved. A Pod
-opts in through an annotation, and nothing else in its spec changes:
+opts in through a label, and nothing else in its spec changes:
 
 ```yaml
 metadata:
-  annotations:
+  labels:
     muninn.io/inject: "true"
 ```
+
+For a Deployment or a Job, the label goes on the Pod template.
 
 The webhook runs its own watcher and cache rather than calling the resolver,
 so an admission request depends only on the Kubernetes API and the webhook's

@@ -73,8 +73,9 @@ MUNINN_E2E_IMAGE=ghcr.io/garoze/muninn:local make test-e2e
 
 `make test-e2e` installs the chart an operator installs, enabling the webhook
 through the same follow-up upgrade a cluster without cert-manager already
-serving has to perform, then verifies the gRPC API, injection into an
-annotated Pod, and that a ConfigMap edit reaches the mounted file without a
+serving has to perform, then verifies the gRPC API, injection into a labeled
+Pod, that a Pod carrying the opt-in key only as an annotation is admitted
+unchanged, and that a ConfigMap edit reaches the mounted file without a
 restart.
 
 `make test-e2e-csi` adds the CSI path on a cluster it provisions itself
@@ -122,12 +123,9 @@ chart versions are published now, so the upgrade case is testable - and it is
 the only route to the self-signed certificate mode's rotation hazard, which
 no tier reaches today.
 
-## Verified manually
+## Blast radius
 
-Two narrower claims are checked by hand against a real cluster: that an
-*unannotated* Pod schedules untouched, and that `failurePolicy: Fail` causes no
-collateral blast radius across unrelated Pods. Automating them the way the
-tiers above are automated is possible and has no design obstacle; it is simply
-not built. Until it is, they carry no CI signal protecting them from regressing
-silently, which `design.md` records as an accepted tradeoff rather than an
-oversight.
+The webhook's registration selects on the opt-in label, so a Pod without it
+is never sent to the webhook and `failurePolicy: Fail` cannot affect it. The
+chart's tests assert that selector in CI, and the end-to-end tier checks that a
+Pod carrying the same key only as an annotation is admitted unchanged.

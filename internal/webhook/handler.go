@@ -59,101 +59,81 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Allowed: true,
 	}
 
-	// Fail open: failurePolicy: Fail means a decode error here would block
-	// admission for every Pod in the cluster, not just annotated ones.
+	// The registration selects on the opt-in label, so every request here is
+	// for a Pod that asked for injection, and each failure below denies it
+	// rather than admitting it without its configuration.
 	var pod corev1.Pod
 	if err := json.Unmarshal(review.Request.Object.Raw, &pod); err != nil {
-		h.log.Warn("failed to decode Pod from AdmissionRequest, skipping injection",
+		h.log.Error("failed to decode Pod from AdmissionRequest, denying admission",
 			zap.Error(err),
 		)
-	} else if ShouldInject(&pod) {
-		// The webhook's own cache is separate from server's - not-yet-synced
-		// degrades to skip injection rather than blocking admission, same
-		// fail-open precedent as the decode-failure branch above.
+		outcome = h.deny(w, &review, resp, "cannot decode the Pod: "+err.Error())
+		return
+	}
+	if ShouldInject(&pod) {
+		// A replica stays out of the Service until its cache has synced, so this
+		// is a startup race, and the Pod's controller retries the denied create.
 		if !h.svc.Cache.IsSynced() {
-			h.log.Warn("webhook's own config cache not yet synced, skipping injection",
+			h.log.Warn("webhook's own config cache not yet synced, denying admission",
 				zap.String("namespace", review.Request.Namespace),
 			)
-		} else {
-			// A resolve failure is denied rather than skipped, for the same
-			// reason the reconcile failure below is: this branch is only
-			// reached for a Pod that asked to be injected, and a resolution
-			// that failed is indistinguishable from an empty one at this
-			// point. Skipping would admit that Pod with no configuration and,
-			// where its namespace carries secret references, no secrets
-			// mount - the silent degradation the branch below refuses. The
-			// blast radius is the annotated Pod, not the cluster, which is
-			// what separates this from the fail-open cases above.
-			resolved, err := resolvedValues(r, h.svc, review.Request.Namespace)
-			if err != nil {
-				outcome = "denied"
-				h.log.Error("failed to resolve namespace configuration, denying admission",
+			outcome = h.deny(w, &review, resp, "the webhook's configuration cache has not synced yet")
+			return
+		}
+
+		// A resolution that failed is indistinguishable from an empty one at this
+		// point: admitting would start the Pod with no configuration and, where
+		// its namespace carries secret references, no secrets mount.
+		resolved, err := resolvedValues(r, h.svc, review.Request.Namespace)
+		if err != nil {
+			h.log.Error("failed to resolve namespace configuration, denying admission",
+				zap.String("namespace", review.Request.Namespace),
+				zap.Error(err),
+			)
+			outcome = h.deny(w, &review, resp, err.Error())
+			return
+		}
+
+		refs := ExtractSecretRefs(resolved, h.log)
+		dryRun := review.Request.DryRun != nil && *review.Request.DryRun
+
+		// A SecretProviderClass the webhook could not provision or validate is a
+		// secret reference Muninn cannot stand behind.
+		if len(refs) > 0 {
+			if err := ReconcileSecretProviderClass(r.Context(), h.client, h.cfg, review.Request.Namespace, refs, dryRun); err != nil {
+				h.log.Error("failed to reconcile SecretProviderClass, denying admission",
 					zap.String("namespace", review.Request.Namespace),
 					zap.Error(err),
 				)
-				resp.Allowed = false
-				resp.Result = &metav1.Status{Message: err.Error()}
-				if err := writeAdmissionReview(w, &review, resp); err != nil {
-					outcome = "error"
-					h.log.Error("failed to encode AdmissionReview response", zap.Error(err))
-				}
+				outcome = h.deny(w, &review, resp, err.Error())
+				return
+			}
+		}
+
+		ops := BuildPatch(&pod, review.Request.Namespace, h.cfg, refs)
+		if len(ops) > 0 {
+			patchBytes, err := json.Marshal(ops)
+			if err != nil {
+				outcome = "error"
+				h.log.Error("failed to marshal patch",
+					zap.Error(err),
+				)
+				http.Error(w, "failed to build patch", http.StatusInternalServerError)
 				return
 			}
 
-			refs := ExtractSecretRefs(resolved, h.log)
+			h.metrics.WebhookInjectionsTotal.Inc()
 
-			// Unlike the fail-open handling above, a SecretProviderClass
-			// the webhook couldn't provision/validate fails admission
-			// closed - the operator declared a secret reference Muninn
-			// can't stand behind, rather than a best-effort feature
-			// degrading silently. outcome is "denied", not "error": this is
-			// a correct Allowed:false decision, not a webhook malfunction -
-			// conflating the two would hide real webhook errors behind
-			// legitimate policy denials in WebhookRequestsTotal.
-			dryRun := review.Request.DryRun != nil && *review.Request.DryRun
+			patchType := admissionv1.PatchTypeJSONPatch
+			resp.Patch = patchBytes
+			resp.PatchType = &patchType
 
-			if len(refs) > 0 {
-				if err := ReconcileSecretProviderClass(r.Context(), h.client, h.cfg, review.Request.Namespace, refs, dryRun); err != nil {
-					outcome = "denied"
-					h.log.Error("failed to reconcile SecretProviderClass, denying admission",
-						zap.String("namespace", review.Request.Namespace),
-						zap.Error(err),
-					)
-					resp.Allowed = false
-					resp.Result = &metav1.Status{Message: err.Error()}
-					if err := writeAdmissionReview(w, &review, resp); err != nil {
-						outcome = "error"
-						h.log.Error("failed to encode AdmissionReview response", zap.Error(err))
-					}
-					return
-				}
-			}
+			h.log.Info("injecting config volume/containers",
+				zap.String("namespace", review.Request.Namespace),
+				zap.String("pod", pod.GetName()),
+				zap.Int("ops", len(ops)),
+			)
 
-			ops := BuildPatch(&pod, review.Request.Namespace, h.cfg, refs)
-			if len(ops) > 0 {
-				patchBytes, err := json.Marshal(ops)
-				if err != nil {
-					outcome = "error"
-					h.log.Error("failed to marshal patch",
-						zap.Error(err),
-					)
-					http.Error(w, "failed to build patch", http.StatusInternalServerError)
-					return
-				}
-
-				h.metrics.WebhookInjectionsTotal.Inc()
-
-				patchType := admissionv1.PatchTypeJSONPatch
-				resp.Patch = patchBytes
-				resp.PatchType = &patchType
-
-				h.log.Info("injecting config volume/containers",
-					zap.String("namespace", review.Request.Namespace),
-					zap.String("pod", pod.GetName()),
-					zap.Int("ops", len(ops)),
-				)
-
-			}
 		}
 	}
 
@@ -161,6 +141,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		outcome = "error"
 		h.log.Error("failed to encode AdmissionReview response", zap.Error(err))
 	}
+}
+
+// deny refuses the request. Its outcome is "denied", not "error": a correct
+// refusal, kept apart from webhook malfunctions in WebhookRequestsTotal.
+func (h *Handler) deny(w http.ResponseWriter, review *admissionv1.AdmissionReview, resp *admissionv1.AdmissionResponse, msg string) string {
+	resp.Allowed = false
+	resp.Result = &metav1.Status{Message: msg}
+	if err := writeAdmissionReview(w, review, resp); err != nil {
+		h.log.Error("failed to encode AdmissionReview response", zap.Error(err))
+		return "error"
+	}
+	return "denied"
 }
 
 // writeAdmissionReview encodes resp as the response to review's request.

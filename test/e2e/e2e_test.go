@@ -221,10 +221,9 @@ func TestE2E(t *testing.T) {
 
 		injectPod := &corev1.Pod{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:        injectPodName,
-				Namespace:   e2eNamespace,
-				Labels:      map[string]string{"app": injectPodName},
-				Annotations: map[string]string{"muninn.io/inject": "true"},
+				Name:      injectPodName,
+				Namespace: e2eNamespace,
+				Labels:    map[string]string{"app": injectPodName, "muninn.io/inject": "true"},
 			},
 			Spec: corev1.PodSpec{
 				// Deliberately not root. The injected containers run as the
@@ -248,14 +247,42 @@ func TestE2E(t *testing.T) {
 			},
 		}
 		if err := k8sClient.Create(context.Background(), injectPod); err != nil {
-			t.Fatalf("create annotated pod: %v", err)
+			t.Fatalf("create labeled pod: %v", err)
 		}
 		t.Cleanup(func() { _ = k8sClient.Delete(context.Background(), injectPod) })
 
 		// 120s: busybox is pulled from a real registry, unlike this suite's
 		// other pre-loaded images.
 		if podName := waitForPodReady(t, k8sClient, e2eNamespace, 120*time.Second, client.MatchingLabels{"app": injectPodName}); podName == "" {
-			t.Fatal("annotated pod never reached Ready - webhook injection may not have run, or busybox:1.36 pull timed out")
+			t.Fatal("labeled pod never reached Ready - webhook injection may not have run, or busybox:1.36 pull timed out")
+		}
+
+		// The same key as an annotation is not an opt-in: the registration
+		// selects on the label, so this Pod never reaches the webhook. Create
+		// returns the admitted object, so no need to wait for it to run.
+		annotatedOnly := &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:        injectPodName + "-annotated",
+				Namespace:   e2eNamespace,
+				Annotations: map[string]string{"muninn.io/inject": "true"},
+			},
+			Spec: corev1.PodSpec{
+				Containers: []corev1.Container{{Name: "app", Image: "busybox:1.36", Command: []string{"sleep", "3600"}}},
+			},
+		}
+		if err := k8sClient.Create(context.Background(), annotatedOnly); err != nil {
+			t.Fatalf("create annotation-only pod: %v", err)
+		}
+		t.Cleanup(func() { _ = k8sClient.Delete(context.Background(), annotatedOnly) })
+		for _, c := range annotatedOnly.Spec.InitContainers {
+			if strings.HasPrefix(c.Name, "muninn-") {
+				t.Fatalf("annotation-only pod was injected: init container %q", c.Name)
+			}
+		}
+		for _, v := range annotatedOnly.Spec.Volumes {
+			if v.Name == "muninn-config" {
+				t.Fatal("annotation-only pod was injected: volume muninn-config")
+			}
 		}
 
 		eventually(t, 30*time.Second, func() bool {

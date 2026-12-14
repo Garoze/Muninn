@@ -98,13 +98,17 @@ chart can generate a self-signed CA itself, or take an existing certificate
 and CA bundle. `certificate.mode` in `values.yaml` covers all three, including
 the rotation hazard the self-signed mode carries across upgrades.
 
-A Pod opts in through an annotation; nothing else in its spec changes:
+A Pod opts in through a label; nothing else in its spec changes:
 
 ```yaml
 metadata:
-  annotations:
+  labels:
     muninn.io/inject: "true"
 ```
+
+For a Deployment or a Job, the label goes on the Pod template. The webhook's
+registration selects on it, so the API server sends the webhook no other Pod;
+the same key set as an annotation is not an opt-in.
 
 At admission the webhook injects a shared volume, an init container that
 resolves the namespace once, and a sidecar that refreshes the file on an
@@ -119,13 +123,12 @@ see [ADR-0010](adr/0010-single-process-webhook.md) and `design.md`'s
 availability boundaries.
 
 > [!IMPORTANT]
-> Because of that `failurePolicy`, an unreachable webhook blocks Pod creation
-> across every namespace it matches, not only annotated Pods. The chart always
-> excludes `kube-system` and the release's own namespace, without which an
-> unavailable webhook would block its own replacement Pod. On a cluster
-> running anything else, narrow it further with
-> `webhook.excludedNamespaces`, or set `webhook.failurePolicy=Ignore` to make
-> injection best-effort instead.
+> Because of that `failurePolicy`, an unreachable webhook blocks the creation
+> of Pods that opted in, and only those. The chart also excludes `kube-system`
+> and the release's own namespace as a second layer, and
+> `webhook.excludedNamespaces` adds more. `webhook.failurePolicy=Ignore` makes
+> injection best-effort instead, at the cost of an opted-in Pod starting
+> without its configuration and nothing reporting it.
 
 `MUNINN_INJECT_IMAGE` must match the webhook's own Deployment image, since a
 container cannot read its own image through the Downward API. Both come from
