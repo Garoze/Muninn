@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0-alpha](https://github.com/Garoze/Muninn/compare/v0.3.4...v0.4.0-alpha) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **webhook:** Pods opt in with the label muninn.io/inject: "true" in place of the annotation. A Pod carrying only the annotation is no longer injected and starts without /etc/muninn/config.yaml.
+
+### Features
+
+* **webhook:** opt in through a label the registration selects on ([c8b7644](https://github.com/Garoze/Muninn/commit/c8b76448723d116e8d7181263687be72cc79a989))
+
 ## 0.3.4 (2026-12-14)
 
 
