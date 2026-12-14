@@ -136,6 +136,7 @@ EOF
 	// --- cert-manager, then serve + webhook, pointed at this Vault ---
 	runCmd(t, "", env, "kubectl", "apply", "-f", "https://github.com/cert-manager/cert-manager/releases/download/"+certManagerVersion+"/cert-manager.yaml")
 	waitAllPodsReady(t, k8sClient, "cert-manager", 120*time.Second)
+	waitCertManagerAdmits(t, env, 120*time.Second)
 
 	chartutil.EnsureDependencies(t)
 
@@ -358,4 +359,26 @@ func waitAllPodsReady(t *testing.T, k8sClient client.Client, namespace string, t
 		time.Sleep(500 * time.Millisecond)
 	}
 	t.Fatalf("not all pods in %s became Ready within %s", namespace, timeout)
+}
+
+// waitCertManagerAdmits waits for cert-manager's webhook to admit a dry-run
+// Issuer: its Pods report Ready before the API server trusts its CA bundle.
+func waitCertManagerAdmits(t *testing.T, env []string, timeout time.Duration) {
+	t.Helper()
+	const issuer = `{"apiVersion":"cert-manager.io/v1","kind":"Issuer","metadata":{"name":"readiness-check","namespace":"default"},"spec":{"selfSigned":{}}}`
+	var out []byte
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		cmd := exec.Command("kubectl", "create", "--dry-run=server", "--request-timeout=10s", "-f", "-")
+		if env != nil {
+			cmd.Env = env
+		}
+		cmd.Stdin = strings.NewReader(issuer)
+		var err error
+		if out, err = cmd.CombinedOutput(); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Second)
+	}
+	t.Fatalf("cert-manager's webhook did not admit requests within %s:\n%s", timeout, out)
 }

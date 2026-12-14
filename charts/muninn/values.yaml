@@ -83,11 +83,16 @@ cert-manager:
   # uninstall` also then removes cert-manager along with everything else on
   # the cluster that came to depend on it - default-off contains that to
   # whoever explicitly opted in. And a fresh cluster needs a two-phase
-  # install: cert-manager's own webhook must be serving before Muninn's own
-  # Certificate can be admitted, and Helm's install ordering has no concept
-  # of that dependency between two separate charts.
-  # `helm install muninn ./charts/muninn --set cert-manager.enabled=true --set webhook.enabled=false --wait`
+  # install: cert-manager's own webhook must be serving, and trusted by the
+  # API server, before Muninn's own Certificate can be admitted, and Helm's
+  # install ordering has no concept of that dependency between two separate
+  # charts.
+  # `helm install muninn ./charts/muninn --set cert-manager.enabled=true --set webhook.enabled=false --wait`,
+  # then `cmctl check api --wait=2m`,
   # then `helm upgrade muninn ./charts/muninn --set cert-manager.enabled=true`.
+  # Helm's --wait returns once cert-manager's Pods are ready, which can be
+  # before its CA bundle is injected and the API server trusts its webhook;
+  # the check between the two commands is what waits for that.
   # A single-pass install with webhook.enabled=true races cert-manager's own
   # webhook coming up and fails; running it as two commands isn't optional
   # on a fresh cluster.
