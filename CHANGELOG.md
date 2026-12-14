@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.4-alpha](https://github.com/Garoze/Muninn/compare/v0.3.3...v0.3.4-alpha) (2026-12-14)
+
+
+### Features
+
+* **chart:** deploy the image released with the chart by default ([89275fb](https://github.com/Garoze/Muninn/commit/89275fbbbd92833e1a32f0e075e2bec0e6c30011))
+
+
+### Bug Fixes
+
+* **chart:** version the chart with the release that publishes it ([925fee5](https://github.com/Garoze/Muninn/commit/925fee5258532d70f983bc925ff663b887c9db9e))
+
 ## 0.3.3 (2026-12-14)
 
 
