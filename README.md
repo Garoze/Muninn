@@ -161,6 +161,10 @@ two-phase install; `values.yaml` documents the exact sequence). A `provided`
 mode covers bringing your own PKI. `helm show values
 oci://ghcr.io/garoze/charts/muninn` documents every option.
 
+A chart version is the release that published it and deploys that release's
+image, so `--version` selects the release: `--version X.Y.Z` installs image
+`vX.Y.Z`. Without it, Helm installs the newest non-prerelease chart.
+
 The chart and image are both signed with [cosign](https://github.com/sigstore/cosign)
 under this repository's own GitHub Actions identity, and the image additionally
 carries an SBOM and SLSA build provenance, so a consumer can establish what it

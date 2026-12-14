@@ -1,6 +1,7 @@
 # ADR-0014: A packaged chart as the single install path
 
-**Status:** Accepted
+**Status:** Accepted. The independent chart version is superseded by
+[ADR-0017](0017-chart-version-follows-release.md).
 
 ## Context
 

@@ -95,8 +95,8 @@ A scheduled workflow installs the chart and image from GHCR, not this
 checkout, onto a disposable k3s cluster (`k3d`). This is the only tier that
 tests the published artifact rather than the source: a chart that renders
 correctly but references an image tag that was never pushed, a GHCR package
-flipped back to private, or a chart version whose OCI push didn't match
-`Chart.yaml` are all invisible to every other tier. Both signatures and both
+flipped back to private, or a chart whose version or default image does not
+match the release that published it are all invisible to every other tier. Both signatures and both
 of the image's attestations are verified before anything is installed.
 
 Attestations are checked here rather than only at publication because the

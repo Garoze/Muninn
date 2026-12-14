@@ -996,6 +996,16 @@ is not, and must not become, what a floating tag points at: that tag is
 reserved for official releases by matching an exact three-part version,
 not by excluding the prerelease shapes anyone thought to enumerate.
 
+The chart carries the release's version rather than one of its own. An
+independent chart version lets a chart-only change ship without a new
+application version, but every release changes the application version the
+chart states, so an independent version is either republished under a number
+already published or advanced on every release regardless. Tying the two makes
+each chart version one artifact, published once, that deploys one image by
+default, and lets its signature be pinned to one release. A chart-only change
+ships as a release of its own. See
+[ADR-0017](adr/0017-chart-version-follows-release.md).
+
 Publishing continuously while keeping the default branch and the floating
 tag free of in-progress work is what the two-branch topology buys, and
 [ADR-0016](adr/0016-two-branch-release-model.md) records what it costs to
