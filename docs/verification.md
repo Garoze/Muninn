@@ -119,15 +119,26 @@ about the provenance carrying less information.
 
 ## Verifying the chart
 
-The chart's version is independent of the release tag: a release in which
-nothing under `charts/` changed republishes the chart at its existing version
-while the image advances. The identity that signed a given chart digest
-therefore names whichever release tag last published it, which the chart
-version does not reveal. Constrain the workflow and the tag shape instead of a
-single tag:
+A chart version is the release that published it, and is published once:
+chart `X.Y.Z` comes from release `vX.Y.Z` and deploys image `vX.Y.Z` by
+default. Its signature can be pinned to that release's identity exactly:
 
 ```bash
-chart_digest=$(crane digest ghcr.io/garoze/charts/muninn:0.2.2)
+version=X.Y.Z
+chart_digest=$(crane digest ghcr.io/garoze/charts/muninn:"$version")
+cosign verify ghcr.io/garoze/charts/muninn@"$chart_digest" \
+  --certificate-identity "https://github.com/Garoze/Muninn/.github/workflows/publish.yml@refs/tags/v$version" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+```
+
+Chart versions up to `0.3.2` were published under an earlier scheme, in which
+a release that changed nothing under `charts/` republished the chart at its
+existing version. The identity that signed one of those names whichever
+release published it last, which the chart version does not reveal, so
+constrain the workflow and the tag shape instead of a single tag:
+
+```bash
+chart_digest=$(crane digest ghcr.io/garoze/charts/muninn:0.3.2)
 cosign verify ghcr.io/garoze/charts/muninn@"$chart_digest" \
   --certificate-identity-regexp "^https://github.com/Garoze/Muninn/.github/workflows/publish.yml@refs/tags/v.*" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
@@ -163,12 +174,13 @@ Verifying by version tag and then installing by version tag leaves a window in
 which the tag can move between the two commands. Installing the chart digest
 closes it.
 
-The image needs pinning separately. The chart's default `image.tag` is
-`latest`, which moves with every official release, so an install that verified
-an image digest and then accepted that default runs something other than what
-was checked. `image.digest` is set alongside the tag rather than instead of
-it: the digest is what resolves, and the tag stays readable in the rendered
-reference.
+The image needs pinning separately. The chart deploys the release it was
+published with by default, but by tag, and a tag can be moved after it was
+checked, so an install that verified an image digest and then accepted that
+default can run something other than what was checked. With `image.digest`
+set, the digest is what resolves; `image.tag` set alongside it keeps the
+release readable in the rendered reference, and left empty the reference is
+the digest alone.
 
 > [!IMPORTANT]
 > `image.digest` exists from chart `0.2.1`. Helm accepts a value a chart does

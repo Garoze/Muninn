@@ -29,7 +29,9 @@ fine, since nothing there is actually applied to a cluster.
 {{/*
 The image reference every container in this chart runs.
 
-A tag alone is what an ordinary install wants and what the default gives.
+A tag alone is what an ordinary install wants. With neither set, the tag is
+the release the chart was published with, so a chart version deploys the
+image released alongside it.
 A digest is what a consumer who verified a specific artifact wants, since
 a tag can be moved to point at something else after it was checked - see
 docs/verification.md. Both together is the useful combination rather than
@@ -41,11 +43,15 @@ the convention consumers of a Kubernetes chart already expect.
 */}}
 {{- define "muninn.image" -}}
 {{- $image := .Values.image -}}
+{{- $tag := $image.tag -}}
+{{- if not (or $tag $image.digest) -}}
+{{- $tag = printf "v%s" .Chart.AppVersion -}}
+{{- end -}}
 {{- $image.repository -}}
-{{- if and $image.tag $image.digest -}}
-{{- printf ":%s@%s" $image.tag $image.digest -}}
-{{- else if $image.tag -}}
-{{- printf ":%s" $image.tag -}}
+{{- if and $tag $image.digest -}}
+{{- printf ":%s@%s" $tag $image.digest -}}
+{{- else if $tag -}}
+{{- printf ":%s" $tag -}}
 {{- else if $image.digest -}}
 {{- printf "@%s" $image.digest -}}
 {{- end -}}

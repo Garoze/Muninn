@@ -303,6 +303,22 @@ to its attestation store rather than to the registry for exactly this
 reason. Verify published artifacts on a schedule rather than only during
 the release that produced them.
 
+## Publishing stops with `chart ... is already published`
+
+**Symptom:** The publish workflow fails before building anything, with
+`chart X.Y.Z is already published, and a published version is never
+replaced`.
+
+**Cause:** A chart version is published once, by the release it is named
+after. The workflow ran again for a tag whose chart is already in the
+registry.
+
+**Fix:** None, when the earlier run completed: that release is already
+published. When the earlier run stopped after pushing the chart but before
+signing it, the version is unsigned and fails verification, and only the
+workflow's own identity can sign it. Delete that version from the registry,
+then run the workflow again for the same tag.
+
 ## `helm install` fails on missing `cert-manager.io` resources
 
 **Symptom:** Installing the chart fails with `no matches for kind

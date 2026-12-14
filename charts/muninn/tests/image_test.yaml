@@ -2,27 +2,39 @@ suite: image reference
 templates:
   - manager-deployment.yaml
   - webhook-deployment.yaml
+chart:
+  appVersion: 1.2.3
 tests:
-  - it: uses the tag alone by default
+  - it: defaults the tag to the release the chart was published with
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/garoze/muninn:latest
+          value: ghcr.io/garoze/muninn:v1.2.3
+
+  - it: an explicit tag overrides the chart's appVersion
+    set:
+      image.tag: dev
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/garoze/muninn:dev
 
   # A digest set alongside the tag is the case a consumer who verified an
   # artifact ends up in: the digest is what resolves, the tag survives as
   # the readable part of the reference.
   - it: combines the tag and the digest when both are set
     set:
+      image.tag: v1.2.3
       image.digest: sha256:f4c09051aa85d89e67148ef52b8929f89c298a3a87b98a9a46766d8fe2269115
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/garoze/muninn:latest@sha256:f4c09051aa85d89e67148ef52b8929f89c298a3a87b98a9a46766d8fe2269115
+          value: ghcr.io/garoze/muninn:v1.2.3@sha256:f4c09051aa85d89e67148ef52b8929f89c298a3a87b98a9a46766d8fe2269115
 
-  - it: uses the digest alone when the tag is cleared
+  # The default tag is not added to a digest: it could name a release other
+  # than the one the digest identifies.
+  - it: uses the digest alone when only the digest is set
     set:
-      image.tag: ""
       image.digest: sha256:f4c09051aa85d89e67148ef52b8929f89c298a3a87b98a9a46766d8fe2269115
     asserts:
       - equal:
@@ -37,10 +49,11 @@ tests:
     templates:
       - webhook-deployment.yaml
     set:
+      image.tag: v1.2.3
       image.digest: sha256:f4c09051aa85d89e67148ef52b8929f89c298a3a87b98a9a46766d8fe2269115
     asserts:
       - equal:
           path: spec.template.spec.containers[0].env[0]
           value:
             name: MUNINN_INJECT_IMAGE
-            value: ghcr.io/garoze/muninn:latest@sha256:f4c09051aa85d89e67148ef52b8929f89c298a3a87b98a9a46766d8fe2269115
+            value: ghcr.io/garoze/muninn:v1.2.3@sha256:f4c09051aa85d89e67148ef52b8929f89c298a3a87b98a9a46766d8fe2269115

@@ -10,15 +10,17 @@ tests:
           count: 0
 
   - it: MUNINN_INJECT_IMAGE matches the webhook container's own image
+    chart:
+      appVersion: 1.2.3
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/garoze/muninn:latest
+          value: ghcr.io/garoze/muninn:v1.2.3
       - equal:
           path: spec.template.spec.containers[0].env[0]
           value:
             name: MUNINN_INJECT_IMAGE
-            value: ghcr.io/garoze/muninn:latest
+            value: ghcr.io/garoze/muninn:v1.2.3
 
   - it: MUNINN_INJECT_IMAGE tracks the image value even when overridden
     set:
