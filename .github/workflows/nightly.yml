@@ -99,16 +99,29 @@ jobs:
       - name: install cert-manager
         if: matrix.cert_manager_preinstalled
         run: kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.21.1/cert-manager.yaml
-      # Available Deployments are not enough: the API server only trusts
-      # cert-manager's webhook once cainjector has written its CA bundle,
-      # which can land after all three report ready. A server-side dry-run
-      # goes through that webhook, the same check `cmctl check api` makes.
       - name: wait for cert-manager
         if: matrix.cert_manager_preinstalled
         run: |
           kubectl wait --for=condition=Available deployment/cert-manager -n cert-manager --timeout=120s
           kubectl wait --for=condition=Available deployment/cert-manager-webhook -n cert-manager --timeout=120s
           kubectl wait --for=condition=Available deployment/cert-manager-cainjector -n cert-manager --timeout=120s
+      # cert-manager's own webhook must be serving before Muninn's Certificate
+      # can be admitted - a single pass with both on races that.
+      - name: install phase 1 - subcharts, webhook off
+        if: matrix.subcharts_enabled
+        run: |
+          helm install muninn oci://ghcr.io/garoze/charts/muninn --version "$CHART_VERSION" \
+            -n ${{ matrix.namespace }} --create-namespace \
+            --set cert-manager.enabled=true --set secrets-store-csi-driver.enabled=true \
+            --set webhook.enabled=false --wait --timeout 3m
+      # Ready Pods are not enough: the API server only trusts cert-manager's
+      # webhook once cainjector has injected its CA bundle, which can land
+      # after they report ready. A server-side dry-run goes through that
+      # webhook, as `cmctl check api` does. Gates both cells: before the
+      # single pass, and between the two phases.
+      - name: wait for cert-manager's webhook to admit requests
+        if: matrix.cert_manager_preinstalled || matrix.subcharts_enabled
+        run: |
           issuer='{"apiVersion":"cert-manager.io/v1","kind":"Issuer","metadata":{"name":"readiness-check","namespace":"default"},"spec":{"selfSigned":{}}}'
           for _ in $(seq 1 24); do
             kubectl create --dry-run=server --request-timeout=10s -f - <<< "$issuer" && exit 0
@@ -120,15 +133,6 @@ jobs:
         run: |
           helm install muninn oci://ghcr.io/garoze/charts/muninn --version "$CHART_VERSION" \
             -n ${{ matrix.namespace }} --create-namespace --wait --timeout 3m
-      # cert-manager's own webhook must be serving before Muninn's Certificate
-      # can be admitted - a single pass with both on races that.
-      - name: install phase 1 - subcharts, webhook off
-        if: matrix.subcharts_enabled
-        run: |
-          helm install muninn oci://ghcr.io/garoze/charts/muninn --version "$CHART_VERSION" \
-            -n ${{ matrix.namespace }} --create-namespace \
-            --set cert-manager.enabled=true --set secrets-store-csi-driver.enabled=true \
-            --set webhook.enabled=false --wait --timeout 3m
       - name: install phase 2 - webhook on
         if: matrix.subcharts_enabled
         run: |
