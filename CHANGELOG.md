@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3-alpha](https://github.com/Garoze/Muninn/compare/v0.3.2...v0.3.3-alpha) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** bump golang.org/x/net to v0.64.0 ([95f69c7](https://github.com/Garoze/Muninn/commit/95f69c7250860b441187eafb91c050bc20b6767a))
+
 ## 0.3.2 (2026-10-09)
 
 
