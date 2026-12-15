@@ -13,6 +13,9 @@ against a real cluster, and are investigated on a best-effort basis. So are
 fixes, documentation corrections, and test coverage for behavior that already
 exists.
 
+Report a security vulnerability privately, as described in
+[SECURITY.md](./SECURITY.md), not in a public issue.
+
 ## Getting started
 
 Follow the [README's "Quick start"](./README.md#quick-start)
