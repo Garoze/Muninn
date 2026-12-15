@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in Muninn does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report a security vulnerability privately instead, as described in [SECURITY.md](https://github.com/Garoze/Muninn/blob/main/SECURITY.md).
+        Known issues and their fixes are listed in [docs/troubleshooting.md](https://github.com/Garoze/Muninn/blob/main/docs/troubleshooting.md).
+  - type: input
+    id: version
+    attributes:
+      label: Muninn version
+      description: The chart version, and the image tag if it differs.
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: input
+    id: kubernetes
+    attributes:
+      label: Kubernetes version and distribution
+      placeholder: "v1.33.1, kind"
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Resolver (gRPC API)
+        - Admission webhook (config injection)
+        - Secret delivery (Secrets Store CSI)
+        - Helm chart
+        - muninnctl
+        - Published artifacts (images, charts, signatures)
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected to happen
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the Helm values that differ from the defaults, and the ConfigMaps or Pod specs involved.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Resolver or webhook logs, Pod events, or Helm output. Remove anything sensitive.
+      render: shell
