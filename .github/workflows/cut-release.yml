@@ -89,6 +89,20 @@ jobs:
           git fetch origin main
           git checkout main
           git reset --hard origin/main
+      # The release notes are the version's own changelog entry: generated
+      # notes list merged pull request titles, most of them this workflow's
+      # own bookkeeping. Read before tagging, so a missing entry stops the
+      # cut with nothing tagged.
+      - name: extract the release notes
+        run: |
+          stripped="${{ inputs.version }}"
+          stripped="${stripped#v}"
+          awk -v ver="$stripped" 'index($0, "## " ver " (") == 1 || index($0, "## [" ver "]") == 1 {f=1; print; next} f && /^## / {exit} f' \
+            CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if [ ! -s "$RUNNER_TEMP/release-notes.md" ]; then
+            echo "CHANGELOG.md has no entry for ${stripped} to use as release notes." >&2
+            exit 1
+          fi
       - name: tag and push
         run: |
           git config user.name "github-actions[bot]"
@@ -101,7 +115,7 @@ jobs:
         run: |
           gh release create "${{ inputs.version }}" \
             --title "${{ inputs.version }}" \
-            --generate-notes
+            --notes-file "$RUNNER_TEMP/release-notes.md"
 
       # same loop-prevention gap as release-please.yml - the tag push above
       # won't trigger publish.yml on its own, so dispatch it explicitly.
