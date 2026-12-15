@@ -277,7 +277,8 @@ does not depend on that platform or its environment.
 
 Issues and pull requests are welcome.
 [`CONTRIBUTING.md`](CONTRIBUTING.md) documents the development workflow,
-commit conventions, and CI checks.
+commit conventions, and CI checks. Report security vulnerabilities privately,
+as described in [`SECURITY.md`](SECURITY.md).
 
 The current implementation covers the scope this project set out to
 demonstrate, so a large feature addition is worth raising in an issue before

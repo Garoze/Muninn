@@ -1,0 +1,38 @@
+name: Feature request
+description: Propose a change or an addition to Muninn.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Muninn covers the scope it set out to demonstrate, so a large addition is worth discussing here before writing it: some are a better fit for a fork than for a change here. See [CONTRIBUTING.md](https://github.com/Garoze/Muninn/blob/main/CONTRIBUTING.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches, including what you do today.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Resolver (gRPC API)
+        - Admission webhook (config injection)
+        - Secret delivery (Secrets Store CSI)
+        - Helm chart
+        - muninnctl
+        - Published artifacts (images, charts, signatures)
+        - Documentation
