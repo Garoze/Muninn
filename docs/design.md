@@ -577,6 +577,12 @@ limits that dependency to the workloads that asked for it. See
 - An annotation, checked by the webhook at admission. Rejected: the
   registration then has to receive every Pod create, and an outage blocks
   Pods that never asked for injection.
+- The annotation, matched by a CEL match condition the API server
+  evaluates before calling the webhook. Rejected: it avoids the breaking
+  change, but the opt-in stays invisible to label queries, an expression
+  that fails to evaluate rejects the request outright under
+  `failurePolicy: Fail`, so a defect in it reaches every Pod create, and
+  match conditions are generally available only from Kubernetes 1.30.
 - `failurePolicy: Ignore` by default. Rejected: it removes the blast
   radius by making injection best-effort, so an opted-in Pod can start
   without its configuration and nothing reports it.
