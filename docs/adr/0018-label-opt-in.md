@@ -35,6 +35,16 @@ exclusions remain as a second layer.
 - **Default the failure policy to Ignore.** Rejected: it removes the blast
   radius by making injection best-effort, so an opted-in Pod can start
   without its configuration and nothing reports it.
+- **Keep the annotation, matched by a CEL match condition the API server
+  evaluates before calling the webhook.** This removes the blast radius
+  without a breaking change, since a Pod without the annotation never
+  reaches the webhook. Rejected: the opt-in stays invisible to label
+  queries and selectors; an expression that fails to evaluate under the
+  Fail policy rejects the request without calling the webhook, so a
+  defect in it reaches every Pod create, the failure mode this decision
+  removes; and match conditions are generally available only from
+  Kubernetes 1.30. A label selector is also the established form for an
+  injection opt-in.
 - **Keep accepting the annotation during a transition, rejecting it with an
   admission policy evaluated by the API server.** Rejected: a second
   admission mechanism to maintain and later remove, with no known
