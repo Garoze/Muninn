@@ -98,7 +98,7 @@ func validateReferencedSpec(name string, existing secretsstorev1.SecretProviderC
 			problems = append(problems, fmt.Sprintf("%s has secretPath %q, want %q", want.ObjectName, got.SecretPath, want.SecretPath))
 		}
 		if got.SecretKey != want.SecretKey {
-			problems = append(problems, fmt.Sprintf("%s has secretKey %q, want %q", want.ObjectName, got.SecretKey, want.SecretKey))
+			problems = append(problems, fmt.Sprintf("%s has a secretKey mismatch", want.ObjectName))
 		}
 	}
 
