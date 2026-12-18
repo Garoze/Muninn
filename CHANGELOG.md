@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1-alpha](https://github.com/Garoze/Muninn/compare/v0.4.0...v0.4.1-alpha) (2026-12-18)
+
+
+### Bug Fixes
+
+* redact secret key names from the SecretProviderClass mismatch error ([5284091](https://github.com/Garoze/Muninn/commit/5284091b9ba0e0831b6477ee637d76a6e1cc7d7b))
+
 ## 0.4.0 (2026-12-14)
 
 
