@@ -291,7 +291,7 @@ func TestReconcileSecretProviderClass_Reference_ContentMismatches_Rejected(t *te
 		{
 			name:        "extracts a different field",
 			objectsYAML: "- objectName: db_password\n  secretPath: secret/data/prod/db-password\n  secretKey: password\n",
-			wantDetail:  "has secretKey",
+			wantDetail:  "secretKey mismatch",
 		},
 		{
 			// The driver mounts every entry, so an unreferenced one delivers a
