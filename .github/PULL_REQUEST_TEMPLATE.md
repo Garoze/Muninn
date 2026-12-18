@@ -14,6 +14,7 @@
 - [ ] Documentation update
 - [ ] API / proto change
 - [ ] Dependency update
+- [ ] CI / build / tooling (workflows, release automation, repo scripts)
 - [ ] Refactor / technical debt reduction
 - [ ] Other (describe below)
 
