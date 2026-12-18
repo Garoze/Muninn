@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/Garoze/Muninn/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/Garoze/Muninn/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Garoze/Muninn"><img alt="openssf scorecard" src="https://api.scorecard.dev/projects/github.com/Garoze/Muninn/badge"></a>
   <a href="./LICENSE"><img alt="license" src="https://img.shields.io/github/license/Garoze/Muninn"></a>
   <a href="./go.mod"><img alt="go version" src="https://img.shields.io/github/go-mod/go-version/Garoze/Muninn"></a>
 </p>
