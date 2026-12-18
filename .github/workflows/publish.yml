@@ -10,12 +10,14 @@ on:
         required: true
 permissions:
   contents: read
-  packages: write
-  id-token: write
-  attestations: write
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     # A publish that has stopped making progress should fail while the tag
     # is still fresh, not hold a runner for the default six hours.
     timeout-minutes: 20
