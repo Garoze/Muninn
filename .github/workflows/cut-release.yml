@@ -6,12 +6,14 @@ on:
         description: 'Version to release, e.g. v0.4.0 (no prerelease suffix)'
         required: true
 permissions:
-  contents: write
-  pull-requests: write
-  actions: write
+  contents: read
 jobs:
   cut-release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
     steps:
       - name: guard - must be dispatched from main
         if: github.ref != 'refs/heads/main'
