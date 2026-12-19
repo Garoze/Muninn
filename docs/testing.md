@@ -20,6 +20,43 @@ The webhook's Kubernetes interactions are unit-tested against
 controller-runtime's fake client. That client does not enforce RBAC, which is
 exactly why the tiers below exist.
 
+### Fuzzing
+
+The webhook reads input on every admission of an opted-in Pod, and its
+registration uses `failurePolicy: Fail`, so a crash or a malformed answer
+there blocks the Pod. Three fuzz tests cover that input:
+
+- **The admission endpoint**, fed arbitrary request bodies. Anything that is
+  not an admission request is rejected, and anything that is gets an answer
+  the API server accepts. A Pod that cannot be decoded is never admitted, and
+  a Pod without the opt-in label is never modified, even if the
+  registration's selector were wrong.
+- **Patch construction**, fed arbitrary Pods. The patch must apply the way
+  the API server applies it, to the API server's own encoding of the Pod
+  with the same JSON Patch library. It must leave the Pod's own containers
+  where they were, and produce nothing when run again over its own output.
+- **Secret-reference extraction**, fed arbitrary ConfigMap data. Every
+  reference it returns must name a file the CSI driver can write, and no
+  valid reference may be dropped.
+
+Each test's seeds, and any failing input committed under the package's
+`testdata/fuzz/`, run with the unit tests as ordinary cases. The fuzzer itself
+runs in a scheduled workflow: every fuzz test for five minutes, in parallel,
+continuing from the inputs earlier runs kept. A failure uploads the failing
+input as an artifact and opens or updates a `Fuzzing is failing` issue. A
+pull request that changes the fuzz tests or that workflow gets a one-minute
+run before it merges.
+
+To fuzz one test locally:
+
+```bash
+go test ./internal/webhook -run '^$' -fuzz '^FuzzBuildPatch$' -fuzztime 1m
+```
+
+Not covered: the patched Pod is not checked against Kubernetes' own Pod
+validation, so a patch that applies cleanly but leaves an invalid Pod is
+outside what these tests see.
+
 ## Integration
 
 `make test-integration` runs against a real `etcd` and `kube-apiserver` started

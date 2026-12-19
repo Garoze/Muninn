@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"request\":{\"nAmespACe\":\"0\",\"oBjeCt\":{\"metAdAtA\":{\"lABels\":{\"muninn.io/inject\":\"true\"}}}}}")

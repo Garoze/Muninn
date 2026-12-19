@@ -26,7 +26,7 @@ func testSPCConfig(mode config.SecretSPCMode) *config.Config {
 	}
 }
 
-func testSPCScheme(t *testing.T) *runtime.Scheme {
+func testSPCScheme(t testing.TB) *runtime.Scheme {
 	t.Helper()
 	s := runtime.NewScheme()
 	if err := secretsstorev1.Install(s); err != nil {

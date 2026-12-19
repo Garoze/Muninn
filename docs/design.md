@@ -913,6 +913,36 @@ run in CI, catching regressions in the patch-building logic and in the
 registration's selector; the end-to-end tiers catch the class of defect
 those tests structurally cannot.
 
+**Decision:** The webhook's input handling is fuzzed: arbitrary admission
+requests, arbitrary Pods, and arbitrary ConfigMap data, each checked
+against properties rather than expected outputs. Each fuzz test's seed
+inputs run with the unit tests; the fuzzer itself runs on a schedule.
+
+**Motivation:** Every opted-in Pod's admission passes through this code,
+and the registration fails closed, so an input that crashes it or draws a
+malformed answer blocks that Pod. Hand-written cases cover the shapes
+someone thought of. A property such as "the patch applies to the API
+server's own encoding of the Pod" or "a second pass over the injected Pod
+changes nothing" holds for every input, which lets the fuzzer search for
+the shapes nobody did.
+
+**Alternatives considered:**
+- Hand-written table tests alone. Rejected: they remain, as the fuzz
+  tests' seeds, but cannot reach inputs their author did not anticipate.
+- Fuzzing on every pull request. Rejected: useful fuzzing takes minutes
+  per test, a cost every change would pay for a search that rarely finds
+  something new. Only changes to the fuzz tests themselves get a short
+  run.
+- OSS-Fuzz or ClusterFuzzLite. Rejected for now: OSS-Fuzz accepts
+  projects with significant adoption, which this one does not have, and
+  ClusterFuzzLite adds a build image and configuration of its own around
+  the same native fuzz tests a scheduled workflow already runs.
+
+**Tradeoffs:** A defect the fuzzer finds surfaces on the next scheduled
+run, not on the pull request that introduced it. The properties model how
+the API server applies a patch, not Kubernetes' own Pod validation, so a
+patch that applies cleanly but leaves an invalid Pod is outside them.
+
 Below all of these, the domain layer's resolution logic, the transport
 layer's request/response translation, and the webhook's patch-building
 logic are validated in isolation and without any external dependency:
