@@ -48,7 +48,9 @@ jobs:
       # These run once per release against real history, where a defect is
       # awkward to undo, and no other tier exercises them.
       - name: release scripts
-        run: python3 hack/consolidate_changelog_test.py
+        run: |
+          python3 hack/consolidate_changelog_test.py
+          python3 hack/merge_when_green_test.py
       # A tag is a mutable reference, and one of these workflows holds the
       # identity that signs releases. The trailing version comment is what
       # keeps the pin readable and what Dependabot rewrites on a bump.
