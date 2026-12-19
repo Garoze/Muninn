@@ -71,6 +71,12 @@ would not:
   inherited stale on `main`. It is written deliberately at each cut and
   reset on `develop` afterwards; otherwise the next prerelease computes a
   version below the one just released.
+- The pull requests the automation opens would get no CI under the
+  workflow's own token, since GitHub starts no workflow for its events.
+  They are opened under a GitHub App's identity and merge only once CI
+  passes. The merge stays on the workflow's token, so release-please
+  cannot run on `develop` before the merge back brings in the release
+  tag.
 - Tools that default to the repository's default branch select the wrong
   one. Dependabot raised its first pull request against `main`, where
   merging would have reached a release without any prerelease having
