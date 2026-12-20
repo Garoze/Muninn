@@ -96,9 +96,11 @@ test-integration: ## Integration tests against a throwaway control plane
 # installs the chart against your real cluster and exercises it over a
 # port-forward. `push` builds the image into a registry the node pulls from,
 # so this needs no root; override MUNINN_E2E_IMAGE for a cluster that cannot
-# reach that registry. Not part of `make test` or CI - see docs/design.md.
+# reach that registry. The pushed reference carries its digest: the tag alone
+# resolves to whatever the node already cached under it. Not part of
+# `make test` or CI - see docs/design.md.
 test-e2e: push ## End-to-end against a cluster you already have
-	MUNINN_IT_E2E=1 MUNINN_E2E_IMAGE=$(LOCAL_IMAGE_REPO):$(LOCAL_IMAGE_TAG) \
+	MUNINN_IT_E2E=1 MUNINN_E2E_IMAGE="$${MUNINN_E2E_IMAGE:-$$(cat $(BIN_DIR)/push.ref)}" \
 	go test ./test/e2e/... -run TestE2E -v -timeout 8m -count=1
 
 # provisions its own disposable kind cluster and tears it down after -
@@ -148,8 +150,10 @@ registry-stop: ## Stop the local OCI registry
 	-@$(CONTAINER_ENGINE) rm -f $(LOCAL_REGISTRY_NAME) >/dev/null 2>&1
 
 push: registry ## Build and push the image to the local registry (no sudo)
+	@mkdir -p $(BIN_DIR)
 	KO_DOCKER_REPO=$(LOCAL_IMAGE_REPO) VERSION=$(VERSION) \
 	ko build ./$(CMD_DIR)/$(MANAGER_BIN) --bare --sbom=none --insecure-registry \
+		--image-refs=$(BIN_DIR)/push.ref \
 		--platform=$(shell go env GOOS)/$(shell go env GOARCH) --tags=$(LOCAL_IMAGE_TAG) \
 		--image-label org.opencontainers.image.source=https://github.com/Garoze/Muninn \
 		--image-label org.opencontainers.image.description="Kubernetes-native runtime configuration resolver" \

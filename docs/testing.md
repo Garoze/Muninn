@@ -95,8 +95,10 @@ make test-e2e-csi       # provisions a disposable kind cluster, then removes it
 `make test-e2e` builds the image into a local registry and points the chart
 at it, which needs no root. Importing into k3s's containerd does, because its
 socket is owned by root, and that is the only thing `make load` needs a
-password for. The registry keeps running between runs; `make registry-stop`
-removes it.
+password for. The chart receives the pushed digest along with the tag: a
+node that already holds an older build under the same tag would otherwise
+run that one instead. The registry keeps running between runs;
+`make registry-stop` removes it.
 
 This works for a node that shares this host's network namespace, which
 resolves `localhost:5000` to that registry - k3s, `minikube --driver=none`,

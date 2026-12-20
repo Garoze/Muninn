@@ -40,9 +40,8 @@ make deploy IMG=ghcr.io/garoze/muninn:local
 
 Either way the point is a tag that is not `latest`: its `IfNotPresent`
 default means the Pod uses the build you just produced instead of pulling
-the published image over it. `make test-e2e` passes the reference it built
-through to the chart itself, so this mismatch cannot happen silently
-there.
+the published image over it. `make test-e2e` passes the chart the digest it
+pushed, so it deploys the build it just produced and nothing else.
 
 ## Pod stuck with `ErrImagePull`
 
