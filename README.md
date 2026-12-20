@@ -98,7 +98,7 @@ convention.
 
 ### Prerequisites
 
-- Go 1.26+
+- Go 1.27+
 - `make`
 - A Kubernetes cluster and `kubectl` configured to reach it (developed against
   [k3s](https://k3s.io/))
