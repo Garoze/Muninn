@@ -105,7 +105,8 @@ and how a consumer checks it.
 **Prereleases happen on their own.** Merging to `develop` updates a
 release pull request holding the next version and its changelog entry.
 Merging *that* tags the prerelease, which publishes the image, the chart
-and the attestations. Nothing about this is optional: exercising the
+and the attestations, and attaches the chart archive, its signature and
+the provenance to the GitHub release. Nothing about this is optional: exercising the
 release path continuously is what stops its defects from being discovered
 during a release.
 

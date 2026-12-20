@@ -1009,10 +1009,32 @@ author intended, and a mutable reference in the job that holds the
 signing identity is the shortest path to a perfectly verifiable artifact
 nobody intended to publish.
 
+### What a release page carries
+
+The registry is where the artifacts are installed from, but a release page
+is where people, and tools that assess a project, look for what a release
+shipped. Each release therefore carries the chart archive, its signature as
+a self-contained bundle, and the build provenance for both the image and
+the archive. A release can then be verified, and its chart installed,
+without the registry.
+
+Only material that verifies itself is attached. An unsigned copy of the
+image inventory would be a second, weaker source for a statement the
+registry already carries signed, so the inventory stays there.
+
+The files are produced and attached by a job separate from the one that
+builds and publishes. Attaching needs write access to the repository, and
+keeping it out of the job that runs the build's third-party tools keeps
+those tools from reaching it. The archive crosses between the two jobs with
+its digest checked on arrival, since the signature vouches for those exact
+bytes. Its provenance is written in the second job, but the archive is
+built in the first, which holds the same signing identity, so the Build L2
+bound above applies to it unchanged.
+
 ### What signing does not reach
 
-The chart is signed, and nothing more: no inventory, no provenance, and
-no binding to the image it deploys. A consumer who verifies both artifacts
+The chart carries a signature and provenance, and nothing more: no
+inventory, and no binding to the image it deploys. A consumer who verifies both artifacts
 still has no cryptographic statement connecting them, and the chart's own
 default image reference is a moving tag rather than a digest. This is a
 real gap, recorded rather than papered over, and it bounds what the

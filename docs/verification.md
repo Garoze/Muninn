@@ -2,12 +2,13 @@
 
 The image and the chart are published to GHCR and signed with
 [cosign](https://github.com/sigstore/cosign) in keyless mode. The image
-additionally carries an SBOM and build provenance. There is no public key to
+additionally carries an SBOM and build provenance, and each GitHub release
+carries the chart archive with its own signature and provenance. There is no public key to
 distribute and no key material to rotate: the signing certificate is issued
 against the publishing workflow's GitHub Actions OIDC token, and the trust
 anchor is that workflow identity rather than a key.
 
-Four claims can be checked, and they are not all checked the same way:
+Five claims can be checked, and they are not all checked the same way:
 
 | Claim | Artifact | Command |
 |---|---|---|
@@ -15,6 +16,7 @@ Four claims can be checked, and they are not all checked the same way:
 | What the image contains | SBOM attestation | `cosign verify-attestation` |
 | What source built it | provenance attestation | `gh attestation verify` |
 | Who published this chart | `ghcr.io/garoze/charts/muninn` | `cosign verify` |
+| What source built the chart | provenance on the GitHub release | `gh attestation verify` |
 
 Two tools are needed because the two attestations live in different places.
 The SBOM is an OCI artifact in the registry, attached to the image digest.
@@ -158,6 +160,48 @@ cosign verify ghcr.io/garoze/charts/muninn@"$chart_digest" \
   | jq -r '.[].optional.Subject'
 ```
 
+## Verifying the release files
+
+Each GitHub release from `v0.4.1-alpha` on carries three files, so a release
+can be verified, and its chart installed, without reaching the registry:
+
+| File | Contents |
+|---|---|
+| `muninn-X.Y.Z.tgz` | the chart archive |
+| `muninn-X.Y.Z.tgz.sigstore.json` | its keyless signature, as a self-contained Sigstore bundle |
+| `muninn-vX.Y.Z.intoto.jsonl` | build provenance for the image and the chart archive, one Sigstore bundle per line |
+
+The archive's signature is pinned to the same identity as the registry
+artifacts:
+
+```bash
+tag=vX.Y.Z
+gh release download "$tag" --repo Garoze/Muninn
+cosign verify-blob muninn-"${tag#v}".tgz \
+  --bundle muninn-"${tag#v}".tgz.sigstore.json \
+  --certificate-identity "https://github.com/Garoze/Muninn/.github/workflows/publish.yml@refs/tags/$tag" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+```
+
+The provenance file covers both artifacts. `gh attestation verify` uses the
+line whose subject matches what it is given:
+
+```bash
+gh attestation verify muninn-"${tag#v}".tgz \
+  --bundle muninn-"$tag".intoto.jsonl --repo Garoze/Muninn --format json \
+  | jq -r '.[0].verificationResult.statement.predicate.buildDefinition.externalParameters.workflow'
+gh attestation verify oci://ghcr.io/garoze/muninn@"$digest" \
+  --bundle muninn-"$tag".intoto.jsonl --repo Garoze/Muninn --format json \
+  | jq -r '.[0].verificationResult.statement.predicate.buildDefinition.externalParameters.workflow'
+```
+
+The archive is byte for byte the chart layer in the registry, so the same
+provenance covers a chart pulled from there: `helm pull` of the same version
+writes a file with the same digest. The archive's provenance is also held in
+this repository's attestation store, where `gh attestation verify` finds it
+without `--bundle`. It reaches SLSA Build L2 for the same reason the image's
+does: the archive is built in the job that holds the signing identity.
+
 ## Installing what was verified
 
 Helm accepts an OCI digest reference, and the chart accepts a digest for the
@@ -205,10 +249,10 @@ It does not establish:
   signatures are independent and no attestation binds one to the other, so
   nothing in a verified chart states which image belongs with it. Pinning both
   digests at install time is a consumer-side substitute, not that binding.
-- **Anything about the chart's contents.** The chart is signed but carries
-  neither an SBOM nor provenance, so which images an install pulls onto a
-  cluster - including the opt-in cert-manager and CSI driver subcharts - is
-  not covered by any attestation.
+- **What the chart pulls onto a cluster.** The chart archive carries
+  provenance, which names the source and the run that built it, but no SBOM,
+  so which images an install pulls onto a cluster - including the opt-in
+  cert-manager and CSI driver subcharts - is not covered by any attestation.
 - **That an unverified artifact would be refused at install or admission
   time.** Nothing in the chart enforces signature policy on a cluster; that
   belongs to an admission controller the operator chooses and this chart does
