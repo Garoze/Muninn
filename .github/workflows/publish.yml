@@ -21,6 +21,10 @@ jobs:
     # A publish that has stopped making progress should fail while the tag
     # is still fresh, not hold a runner for the default six hours.
     timeout-minutes: 20
+    outputs:
+      image: ${{ steps.names.outputs.image }}
+      image-digest: ${{ steps.build.outputs.digest }}
+      chart-archive-sha256: ${{ steps.chart.outputs.archive-sha256 }}
     steps:
       # inputs.tag is only set when this workflow is dispatched explicitly,
       # not on a direct tag push
@@ -43,9 +47,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # This workflow's own jobs are what the gate is deciding on.
           checks() {
             gh api "repos/${{ github.repository }}/commits/$1/check-runs" \
-              --jq '.check_runs[] | select(.name != "publish") | "\(.name)=\(.conclusion // "pending")"'
+              --jq '.check_runs[] | select(.name != "publish" and .name != "release-files") | "\(.name)=\(.conclusion // "pending")"'
           }
 
           for sha in $(git rev-list HEAD -n 10); do
@@ -82,8 +87,10 @@ jobs:
       # GHCR requires a lowercase path; github.repository is "Garoze/Muninn"
       # verbatim, which is an invalid OCI reference if used as-is
       - name: lowercase image repository
+        id: names
         run: |
           echo "IMAGE=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+          echo "image=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
           echo "CHARTS=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/charts" >> "$GITHUB_ENV"
       - name: log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -163,6 +170,7 @@ jobs:
       # effect was destroying the SBOM. Provenance stays in this repository's
       # attestation store, which is what gh attestation verify reads.
       - name: attest build provenance
+        id: image-provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
@@ -229,6 +237,7 @@ jobs:
           output=$(helm push "/tmp/muninn-${version}.tgz" oci://${{ env.CHARTS }} 2>&1 | tee /dev/stderr)
           digest=$(echo "$output" | grep -oP 'Digest: \Ksha256:[0-9a-f]+')
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "archive-sha256=$(sha256sum "/tmp/muninn-${version}.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: sign the chart digest
         run: cosign sign --yes ${{ env.CHARTS }}/muninn@${{ steps.chart.outputs.digest }}
       - name: verify the pushed chart signature
@@ -236,3 +245,76 @@ jobs:
           cosign verify ${{ env.CHARTS }}/muninn@${{ steps.chart.outputs.digest }} \
           --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/publish.yml@${{ github.ref }}" \
           --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+      - name: stage the release files' inputs
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          mkdir release-inputs
+          cp "/tmp/muninn-${tag#v}.tgz" release-inputs/
+          cp "${{ steps.image-provenance.outputs.bundle-path }}" release-inputs/image.provenance.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-inputs
+          path: release-inputs/
+          retention-days: 7
+          if-no-files-found: error
+
+  # Attaching files to the release needs write access to the repository,
+  # which the job running the build's third-party tools should not hold.
+  release-files:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      IMAGE: ${{ needs.publish.outputs.image }}
+      IMAGE_DIGEST: ${{ needs.publish.outputs.image-digest }}
+      ARCHIVE_SHA256: ${{ needs.publish.outputs.chart-archive-sha256 }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-inputs
+          path: release-inputs
+      # The signature below vouches for these bytes, so they must be the
+      # ones the publish job pushed.
+      - name: check the archive is the one published
+        run: |
+          echo "$ARCHIVE_SHA256  release-inputs/muninn-${TAG#v}.tgz" | sha256sum -c -
+          mkdir dist
+          cp "release-inputs/muninn-${TAG#v}.tgz" dist/
+      - name: install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: sign the chart archive
+        run: cosign sign-blob --yes --bundle "dist/muninn-${TAG#v}.tgz.sigstore.json" "dist/muninn-${TAG#v}.tgz"
+      - name: attest the chart archive's provenance
+        id: archive-provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tgz
+      # One Sigstore bundle per line, for the image and for the archive.
+      - name: assemble the provenance file
+        env:
+          ARCHIVE_BUNDLE: ${{ steps.archive-provenance.outputs.bundle-path }}
+        run: jq -c . "$ARCHIVE_BUNDLE" release-inputs/image.provenance.json > "dist/muninn-${TAG}.intoto.jsonl"
+      - name: verify the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cosign verify-blob "dist/muninn-${TAG#v}.tgz" \
+            --bundle "dist/muninn-${TAG#v}.tgz.sigstore.json" \
+            --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/publish.yml@${{ github.ref }}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+          for subject in "dist/muninn-${TAG#v}.tgz" "oci://${IMAGE}@${IMAGE_DIGEST}"; do
+            timeout 120 gh attestation verify "$subject" \
+              --bundle "dist/muninn-${TAG}.intoto.jsonl" --repo "${{ github.repository }}" --format json \
+              | jq -e '.[0].verificationResult.statement.predicateType == "https://slsa.dev/provenance/v1"' > /dev/null
+          done
+      # --clobber lets a failed attach be re-run; only a run that passed the
+      # publish job's once-per-version guard gets this far.
+      - name: attach the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "${{ github.repository }}"
