@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	k8sscheme "k8s.io/client-go/kubernetes/scheme"
@@ -120,10 +121,9 @@ func TestE2E(t *testing.T) {
 
 	chartutil.EnsureDependencies(t)
 
-	// Uninstalling deletes the namespace the release owns, and Helm cannot
-	// write its release record into one that is still terminating - so a run
-	// started straight after a previous teardown fails at install without
-	// this.
+	// Teardown deletes the namespace, and Helm cannot write its release record
+	// into one that is still terminating - so a run started straight after a
+	// previous teardown fails at install without this.
 	waitForNamespaceGone(t, k8sClient, deployNamespace, 60*time.Second)
 
 	// Resolver only for now; the webhook subtest below turns it on with an
@@ -132,6 +132,12 @@ func TestE2E(t *testing.T) {
 	helmDeploy(t, repoRoot, nil, "install", "webhook.enabled=false")
 	t.Cleanup(func() {
 		helmUninstall(t, repoRoot, nil)
+		// Helm never deletes a namespace --create-namespace made, and
+		// cert-manager leaves the issued Secret in it.
+		deployNS := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: deployNamespace}}
+		if err := k8sClient.Delete(context.Background(), deployNS); err != nil && !apierrors.IsNotFound(err) {
+			t.Errorf("delete namespace %s: %v", deployNamespace, err)
+		}
 	})
 
 	podName := waitForPodReady(t, k8sClient, deployNamespace, 90*time.Second, deployAppLabels)
