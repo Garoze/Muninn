@@ -8,6 +8,7 @@ LOCAL_REGISTRY_NAME := muninn-registry
 LOCAL_REGISTRY_PORT ?= 5000
 LOCAL_IMAGE_REPO    := localhost:$(LOCAL_REGISTRY_PORT)/muninn
 LOCAL_IMAGE_TAG     ?= e2e
+CONTAINER_ENGINE    ?= $(shell command -v podman >/dev/null 2>&1 && echo podman || echo docker)
 PROTO_DIR   := proto
 PROTO_SRC   := $(PROTO_DIR)/v1
 
