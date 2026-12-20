@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.1-alpha](https://github.com/Garoze/Muninn/compare/v0.4.0...v0.4.1-alpha) (2026-12-20)
+## 0.4.1 (2026-12-20)
 
 
 ### Bug Fixes
