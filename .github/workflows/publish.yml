@@ -37,8 +37,8 @@ jobs:
       # merges its changelog commit with GITHUB_TOKEN, and GitHub does not
       # trigger workflows for pushes made with that token. So this walks back
       # to the nearest commit that does have check runs and requires those to
-      # have passed - for a cut, the develop -> main merge that carried the
-      # code. A tag on a commit with no checked ancestor nearby is refused.
+      # have passed - for a cut, the changelog commit, checked on its own pull
+      # request. A tag on a commit with no checked ancestor nearby is refused.
       - name: refuse to publish a commit that did not pass CI
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

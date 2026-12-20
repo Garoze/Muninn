@@ -126,9 +126,14 @@ That last step matters more than it looks. A `develop` → `main` pull
 request only advances `main`; `develop` never moves, so anything
 committed on `main` - a release's tag and changelog, or a fix applied
 there directly - stays outside `develop`'s history until something merges
-in the other direction. A push to `main` now opens that merge
-automatically, and both routes exit cleanly when there is nothing to
-bring back.
+in the other direction. Every push to `main` opens that merge
+automatically, and a cut dispatches it as well; it exits cleanly when
+there is nothing to bring back.
+
+The pull requests this automation opens, the cut's changelog and manifest
+updates and the merge back, are opened under a GitHub App's identity so
+that CI runs on them, and merge only once it has passed. A cut therefore
+takes several minutes.
 
 **Dependency updates target `develop`**, not the default branch, so the
 workflows a bump changes are exercised by CI and a prerelease before they

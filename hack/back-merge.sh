@@ -7,17 +7,16 @@
 # this direction too.
 #
 # Usage: back-merge.sh <branch-suffix>
-# Requires: GH_TOKEN, a full-history checkout, and git user configured.
+# Requires: GH_TOKEN, PR_TOKEN (a GitHub App token, so CI runs on the pull
+# request), a full-history checkout, and git user configured.
 set -euo pipefail
 
 suffix="${1:?usage: back-merge.sh <branch-suffix>}"
+: "${PR_TOKEN:?PR_TOKEN is required}"
 
 git fetch origin main develop
 
-# Both callers can fire for the same commit - a release cut back-merges at its
-# end, and the push that cut made triggers the standalone workflow. Whichever
-# runs first does the work; this makes the other a no-op instead of a failure
-# on an empty commit.
+# Runs queue one behind another, so a later one can find this already done.
 if git merge-base --is-ancestor origin/main origin/develop; then
     echo "develop already contains main - nothing to back-merge"
     exit 0
@@ -73,7 +72,7 @@ git commit \
     -m "Merge main into develop" \
     -m "- Brings main's commits into develop's own ancestry. A develop -> main PR only advances main's ref, so anything committed on main is invisible to develop without a merge in this direction."
 git push origin "$branch"
-gh pr create --base develop --head "$branch" \
+GH_TOKEN="$PR_TOKEN" gh pr create --base develop --head "$branch" \
     --title "Merge main into develop" \
     --body "Brings main's commits into develop's own ancestry, so nothing released or fixed on main is unreachable from the branch every change enters through. CHANGELOG.md and .release-please-manifest.json conflicts, if any, were resolved automatically - see the workflow run for details."
-gh pr merge "$branch" --merge --delete-branch
+hack/merge-when-green.sh "$branch"
