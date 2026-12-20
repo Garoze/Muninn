@@ -1,8 +1,8 @@
 module github.com/garoze/muninn
 
-go 1.26.6
+go 1.27.0
 
-toolchain go1.26.12
+toolchain go1.27.5
 
 require (
 	github.com/go-logr/zapr v1.3.0
