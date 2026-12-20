@@ -16,8 +16,14 @@ PROTO_SRC   := $(PROTO_DIR)/v1
 
 PROTOC     ?= protoc
 IMG        ?= ghcr.io/garoze/muninn:latest
-IMG_REPO   := $(firstword $(subst :, ,$(IMG)))
-IMG_TAG    := $(word 2,$(subst :, ,$(IMG)))
+# IMG is repo[:tag][@digest]. A registry host may carry a port, so the tag is
+# what follows the name's last colon only when no slash does.
+IMG_NAME     := $(firstword $(subst @, ,$(IMG)))
+IMG_DIGEST   := $(word 2,$(subst @, ,$(IMG)))
+IMG_LAST     := $(lastword $(subst :, ,$(IMG_NAME)))
+IMG_NAME_TAG := $(if $(or $(findstring /,$(IMG_LAST)),$(filter $(IMG_NAME),$(IMG_LAST))),,$(IMG_LAST))
+IMG_REPO     := $(if $(IMG_NAME_TAG),$(patsubst %:$(IMG_NAME_TAG),%,$(IMG_NAME)),$(IMG_NAME))
+IMG_TAG      := $(or $(IMG_NAME_TAG),$(if $(IMG_DIGEST),,latest))
 KUBECONFIG ?= $(HOME)/.kube/config
 
 # Release name and the namespace it installs into, distinct from NAMESPACE
@@ -222,6 +228,7 @@ deploy: chart-deps ## Install or upgrade the chart in-cluster
 	helm upgrade --install $(RELEASE) $(CHART_DIR) \
 		--namespace $(RELEASE_NAMESPACE) --create-namespace \
 		--set image.repository=$(IMG_REPO) --set image.tag=$(IMG_TAG) \
+		$(if $(IMG_DIGEST),--set image.digest=$(IMG_DIGEST)) \
 		$(HELM_ARGS)
 
 # helm removes the ClusterRole/ClusterRoleBinding along with everything else,
