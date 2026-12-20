@@ -227,9 +227,7 @@ chart-docs: ## Regenerate the chart's README from values.yaml
 deploy: chart-deps ## Install or upgrade the chart in-cluster
 	helm upgrade --install $(RELEASE) $(CHART_DIR) \
 		--namespace $(RELEASE_NAMESPACE) --create-namespace \
-		--set image.repository=$(IMG_REPO) --set image.tag=$(IMG_TAG) \
-		$(if $(IMG_DIGEST),--set image.digest=$(IMG_DIGEST)) \
-		$(HELM_ARGS)
+		--set image.repository=$(IMG_REPO) --set image.tag=$(IMG_TAG) $(if $(IMG_DIGEST),--set image.digest=$(IMG_DIGEST)) $(HELM_ARGS)
 
 # helm removes the ClusterRole/ClusterRoleBinding along with everything else,
 # since they are release resources rather than something a namespace delete
