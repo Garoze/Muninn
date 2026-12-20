@@ -170,6 +170,8 @@ The chart and image are both signed with [cosign](https://github.com/sigstore/co
 under this repository's own GitHub Actions identity, and the image additionally
 carries an SBOM and SLSA build provenance, so a consumer can establish what it
 contains and which commit produced it.
+Each GitHub release also carries the chart archive with its signature and
+provenance, for verifying and installing without the registry.
 [`docs/verification.md`](docs/verification.md) covers how to check each of them
 before installing, and what those checks do and do not establish.
 

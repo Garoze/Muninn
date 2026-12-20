@@ -1,0 +1,119 @@
+name: fuzz
+
+# Scheduled for the reasons in docs/design.md's testing strategy. A workflow
+# cannot be dispatched before it reaches the default branch, so changes to it
+# or to the fuzz tests get a short run on their pull request.
+on:
+  schedule:
+    - cron: '43 3 * * *'
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - .github/workflows/fuzz.yml
+      - '**/fuzz_test.go'
+      - '**/testdata/fuzz/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # go test -fuzz takes one fuzz test in one package per run. Listing them
+  # here means a new one is fuzzed without editing this file.
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: list the fuzz tests
+        id: list
+        run: |
+          pairs=""
+          for pkg in $(grep -rlE --include='*_test.go' '^func Fuzz' . | xargs -r -n1 dirname | sort -u); do
+            for target in $(go test "$pkg" -list '^Fuzz' | grep '^Fuzz'); do
+              pairs+="$pkg $target"$'\n'
+            done
+          done
+          targets=$(printf '%s' "$pairs" | jq -R -s -c 'split("\n") | map(select(. != "") | split(" ") | {package: .[0], target: .[1]})')
+          if [ "$targets" = "[]" ]; then
+            echo "no fuzz tests found" >&2
+            exit 1
+          fi
+          echo "$targets" | jq .
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    needs: list
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: locate the fuzzer's corpus
+        id: corpus
+        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+      # Resumes from the corpus earlier runs built. Cache entries are
+      # immutable, hence a key per run and a restore by prefix.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-${{ matrix.package }}-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-${{ matrix.package }}-${{ matrix.target }}-
+      - name: fuzz
+        env:
+          PACKAGE: ${{ matrix.package }}
+          TARGET: ${{ matrix.target }}
+          FUZZTIME: ${{ github.event_name == 'pull_request' && '1m' || '5m' }}
+        run: go test "$PACKAGE" -run '^$' -fuzz "^${TARGET}\$" -fuzztime "$FUZZTIME"
+      # A failing input is written under the package's testdata/fuzz/, which
+      # disappears with the runner unless it is kept here.
+      - name: keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failing-input-${{ strategy.job-index }}-${{ matrix.target }}
+          path: ${{ matrix.package }}/testdata/fuzz/${{ matrix.target }}
+          if-no-files-found: ignore
+
+  notify-on-failure:
+    needs: [list, fuzz]
+    # Not failure(): a cancelled or timed-out job reports neither, and a
+    # scheduled run that fails silently is the case this job exists for.
+    if: always() && github.event_name != 'pull_request' && (needs.list.result != 'success' || needs.fuzz.result != 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: open or update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --search "Fuzzing is failing in:title" --state open --json number --jq '.[0].number')
+          body=$(printf '%s\n\n%s' \
+            "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "A failing input is attached to the run as an artifact. Committed under the package's testdata/fuzz/<target>/, it replays as an ordinary test.")
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Fuzzing is failing" --body "$body"
+          fi

@@ -10,10 +10,13 @@ permissions:
 jobs:
   cut-release:
     runs-on: ubuntu-latest
+    # Includes waiting for CI on the two pull requests it opens.
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write
       actions: write
+      checks: read
     steps:
       - name: guard - must be dispatched from main
         if: github.ref != 'refs/heads/main'
@@ -26,6 +29,17 @@ jobs:
             echo "version must look like vX.Y.Z with no prerelease suffix (got: ${{ inputs.version }})" >&2
             exit 1
           fi
+      # GitHub starts no workflows for a pull request opened with
+      # GITHUB_TOKEN, so the app opens this job's pull requests and CI runs
+      # before they merge. Tagging stays on GITHUB_TOKEN: a tag pushed by the
+      # app would start publish.yml on top of the dispatch below.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -34,7 +48,7 @@ jobs:
       # each one consolidating everything since the previous official
       # release, not the individual alphas along the way. main requires a
       # PR, so this can't just push the fix directly; it opens one and
-      # merges it immediately (0 approvals required on main).
+      # merges it once CI has passed on it.
       #
       # The manifest is written here too. Nothing on main reads it -
       # release-please runs against develop only - but main inherits
@@ -45,6 +59,7 @@ jobs:
         id: changelog
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           if [ ! -f CHANGELOG.md ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -78,10 +93,10 @@ jobs:
             -m "docs: consolidate the changelog for ${{ inputs.version }}" \
             -m "- Merges every alpha entry since the last official release into one ${{ inputs.version }} entry, dropping the individual alpha headings - main's changelog shows official releases only, and its manifest states the version just cut rather than the prerelease it was inherited from."
           git push origin "$branch"
-          gh pr create --base main --head "$branch" \
+          GH_TOKEN="$PR_TOKEN" gh pr create --base main --head "$branch" \
             --title "docs: consolidate the changelog for ${{ inputs.version }}" \
             --body "Merges every alpha entry since the last official release into one ${{ inputs.version }} entry, part of cutting this release."
-          gh pr merge "$branch" --merge --delete-branch
+          hack/merge-when-green.sh "$branch"
           echo "changed=true" >> "$GITHUB_OUTPUT"
       # the local checkout is still on the side branch created above; the tag
       # needs to land on main's new tip, changelog fix included.
@@ -145,6 +160,7 @@ jobs:
       - name: resync develop's release-please manifest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           stripped="${{ inputs.version }}"
           stripped="${stripped#v}"
@@ -162,10 +178,10 @@ jobs:
             -m "chore(release-please): resync manifest to ${{ inputs.version }}" \
             -m "- Sets the manifest to the version just cut from main, so the next alpha computes above it instead of continuing the prerelease line it was cut from."
           git push origin "$branch"
-          gh pr create --base develop --head "$branch" \
+          GH_TOKEN="$PR_TOKEN" gh pr create --base develop --head "$branch" \
             --title "chore(release-please): resync manifest to ${{ inputs.version }}" \
             --body "Sets the release-please manifest to ${{ inputs.version }}, the version just cut from main, so the next alpha computes above it instead of continuing the prerelease line it was cut from."
-          gh pr merge "$branch" --merge --delete-branch
+          hack/merge-when-green.sh "$branch"
       # main-exclusive commits (this cut's tag, the changelog consolidation)
       # never become reachable from develop just because develop was merged
       # into main earlier - a develop->main PR only advances main's own
@@ -173,13 +189,9 @@ jobs:
       # never find the version its manifest now references, since the
       # commit it needs is not in develop's own ancestry at all.
       #
-      # The standalone back-merge workflow fires on the same pushes this job
-      # makes to main, so whichever runs first does the merge and the other
-      # finds nothing to do. The script is shared for that reason.
+      # Dispatched rather than run here, so it queues behind a back-merge
+      # already in progress instead of opening a second pull request.
       - name: back-merge main into develop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          hack/back-merge.sh "${{ inputs.version }}"
+        run: gh workflow run back-merge.yml --ref main

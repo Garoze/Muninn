@@ -1,9 +1,7 @@
 name: back-merge
-# Every change enters through develop, so main should only ever be ahead
-# briefly. It stops being brief when something lands on main that no release
-# cut produced - a fix applied there directly, or a dependency update raised
-# against the default branch. cut-release back-merges only at the end of a
-# cut, which covers none of those.
+# Every change enters through develop, so main is ahead only briefly: after a
+# release cut, a fix applied there directly, or an update raised against the
+# default branch. Runs on any push to main, and a release cut dispatches it.
 on:
   push:
     branches: [main]
@@ -12,14 +10,31 @@ on:
 permissions:
   contents: read
 
+# Queued, not cancelled: a run waits on CI, and two at once would open two
+# pull requests for the same merge.
+concurrency:
+  group: back-merge
+  cancel-in-progress: false
+
 jobs:
   back-merge:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: write
       pull-requests: write
+      checks: read
+      actions: read
     steps:
+      # GitHub starts no workflows for a pull request opened with
+      # GITHUB_TOKEN, so the app opens it and CI runs before it merges.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
       # Full history: the merge base between the branches is what the
       # changelog resolution reads.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,6 +43,7 @@ jobs:
       - name: back-merge main into develop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

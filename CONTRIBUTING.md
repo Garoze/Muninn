@@ -105,7 +105,8 @@ and how a consumer checks it.
 **Prereleases happen on their own.** Merging to `develop` updates a
 release pull request holding the next version and its changelog entry.
 Merging *that* tags the prerelease, which publishes the image, the chart
-and the attestations. Nothing about this is optional: exercising the
+and the attestations, and attaches the chart archive, its signature and
+the provenance to the GitHub release. Nothing about this is optional: exercising the
 release path continuously is what stops its defects from being discovered
 during a release.
 
@@ -126,9 +127,14 @@ That last step matters more than it looks. A `develop` → `main` pull
 request only advances `main`; `develop` never moves, so anything
 committed on `main` - a release's tag and changelog, or a fix applied
 there directly - stays outside `develop`'s history until something merges
-in the other direction. A push to `main` now opens that merge
-automatically, and both routes exit cleanly when there is nothing to
-bring back.
+in the other direction. Every push to `main` opens that merge
+automatically, and a cut dispatches it as well; it exits cleanly when
+there is nothing to bring back.
+
+The pull requests this automation opens, the cut's changelog and manifest
+updates and the merge back, are opened under a GitHub App's identity so
+that CI runs on them, and merge only once it has passed. A cut therefore
+takes several minutes.
 
 **Dependency updates target `develop`**, not the default branch, so the
 workflows a bump changes are exercised by CI and a prerelease before they

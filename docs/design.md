@@ -913,6 +913,36 @@ run in CI, catching regressions in the patch-building logic and in the
 registration's selector; the end-to-end tiers catch the class of defect
 those tests structurally cannot.
 
+**Decision:** The webhook's input handling is fuzzed: arbitrary admission
+requests, arbitrary Pods, and arbitrary ConfigMap data, each checked
+against properties rather than expected outputs. Each fuzz test's seed
+inputs run with the unit tests; the fuzzer itself runs on a schedule.
+
+**Motivation:** Every opted-in Pod's admission passes through this code,
+and the registration fails closed, so an input that crashes it or draws a
+malformed answer blocks that Pod. Hand-written cases cover the shapes
+someone thought of. A property such as "the patch applies to the API
+server's own encoding of the Pod" or "a second pass over the injected Pod
+changes nothing" holds for every input, which lets the fuzzer search for
+the shapes nobody did.
+
+**Alternatives considered:**
+- Hand-written table tests alone. Rejected: they remain, as the fuzz
+  tests' seeds, but cannot reach inputs their author did not anticipate.
+- Fuzzing on every pull request. Rejected: useful fuzzing takes minutes
+  per test, a cost every change would pay for a search that rarely finds
+  something new. Only changes to the fuzz tests themselves get a short
+  run.
+- OSS-Fuzz or ClusterFuzzLite. Rejected for now: OSS-Fuzz accepts
+  projects with significant adoption, which this one does not have, and
+  ClusterFuzzLite adds a build image and configuration of its own around
+  the same native fuzz tests a scheduled workflow already runs.
+
+**Tradeoffs:** A defect the fuzzer finds surfaces on the next scheduled
+run, not on the pull request that introduced it. The properties model how
+the API server applies a patch, not Kubernetes' own Pod validation, so a
+patch that applies cleanly but leaves an invalid Pod is outside them.
+
 Below all of these, the domain layer's resolution logic, the transport
 layer's request/response translation, and the webhook's patch-building
 logic are validated in isolation and without any external dependency:
@@ -979,10 +1009,32 @@ author intended, and a mutable reference in the job that holds the
 signing identity is the shortest path to a perfectly verifiable artifact
 nobody intended to publish.
 
+### What a release page carries
+
+The registry is where the artifacts are installed from, but a release page
+is where people, and tools that assess a project, look for what a release
+shipped. Each release therefore carries the chart archive, its signature as
+a self-contained bundle, and the build provenance for both the image and
+the archive. A release can then be verified, and its chart installed,
+without the registry.
+
+Only material that verifies itself is attached. An unsigned copy of the
+image inventory would be a second, weaker source for a statement the
+registry already carries signed, so the inventory stays there.
+
+The files are produced and attached by a job separate from the one that
+builds and publishes. Attaching needs write access to the repository, and
+keeping it out of the job that runs the build's third-party tools keeps
+those tools from reaching it. The archive crosses between the two jobs with
+its digest checked on arrival, since the signature vouches for those exact
+bytes. Its provenance is written in the second job, but the archive is
+built in the first, which holds the same signing identity, so the Build L2
+bound above applies to it unchanged.
+
 ### What signing does not reach
 
-The chart is signed, and nothing more: no inventory, no provenance, and
-no binding to the image it deploys. A consumer who verifies both artifacts
+The chart carries a signature and provenance, and nothing more: no
+inventory, and no binding to the image it deploys. A consumer who verifies both artifacts
 still has no cryptographic statement connecting them, and the chart's own
 default image reference is a moving tag rather than a digest. This is a
 real gap, recorded rather than papered over, and it bounds what the

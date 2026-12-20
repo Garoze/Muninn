@@ -102,12 +102,12 @@ func TestServeHTTP_MissingObject_Denies(t *testing.T) {
 	}
 }
 
-func admissionReviewBody(t *testing.T, uid, namespace string, pod *corev1.Pod) []byte {
+func admissionReviewBody(t testing.TB, uid, namespace string, pod *corev1.Pod) []byte {
 	t.Helper()
 	return admissionReviewBodyDryRun(t, uid, namespace, pod, false)
 }
 
-func admissionReviewBodyDryRun(t *testing.T, uid, namespace string, pod *corev1.Pod, dryRun bool) []byte {
+func admissionReviewBodyDryRun(t testing.TB, uid, namespace string, pod *corev1.Pod, dryRun bool) []byte {
 	t.Helper()
 
 	podJSON, err := json.Marshal(pod)
@@ -368,7 +368,7 @@ func TestServeHTTP_CacheNotSynced_Denies(t *testing.T) {
 // handlerWithSecretRef builds a Handler whose cache already has a resolved
 // db_password_ref for namespace, so ServeHTTP reaches the
 // ReconcileSecretProviderClass call rather than skipping it (empty refs).
-func handlerWithSecretRef(t *testing.T, cfg *config.Config, namespace string, c client.Client) (*Handler, *observability.Metrics) {
+func handlerWithSecretRef(t testing.TB, cfg *config.Config, namespace string, c client.Client) (*Handler, *observability.Metrics) {
 	t.Helper()
 	svc := app.NewDiscoveryService(cfg, zap.NewNop(), nil)
 	svc.Cache.Set(&app.ConfigEntry{

@@ -327,7 +327,7 @@ func TestBuildPatch_AlreadyInjected_WithRefs_IsIdempotent(t *testing.T) {
 
 // applyOps applies the subset of JSON Patch ops BuildPatch emits (add/replace on
 // whole spec fields) so a test can work from the Pod a real admission produces.
-func applyOps(t *testing.T, pod *corev1.Pod, ops []patchOperation) *corev1.Pod {
+func applyOps(t testing.TB, pod *corev1.Pod, ops []patchOperation) *corev1.Pod {
 	t.Helper()
 
 	out := pod.DeepCopy()
