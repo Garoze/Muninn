@@ -22,13 +22,13 @@ override builds and loads a local image under that tag, then `deploy`'s
 build was never used, and nothing about that failure is visible; the Pod
 just starts normally.
 
-**Fix:** Name the local build explicitly when deploying it. `make push`
-tags what it builds `e2e`, and `deploy` has to be pointed at the same
-reference - it does not infer one:
+**Fix:** Name the local build explicitly when deploying it - `deploy` does
+not infer one. `make push` records the reference it published, digest
+included, in `bin/push.ref`:
 
 ```bash
 make push
-make deploy IMG=localhost:5000/muninn:e2e
+make deploy IMG=$(cat bin/push.ref)
 ```
 
 The tarball path has the same requirement, across all three steps:
@@ -38,10 +38,44 @@ make image load IMG=ghcr.io/garoze/muninn:local
 make deploy IMG=ghcr.io/garoze/muninn:local
 ```
 
-Either way the point is a tag that is not `latest`: its `IfNotPresent`
-default means the Pod uses the build you just produced instead of pulling
-the published image over it. `make test-e2e` passes the chart the digest it
-pushed, so it deploys the build it just produced and nothing else.
+Either way the reference is not `latest`, whose `Always` default would pull
+the published image over the local build. A tag reused across rebuilds has
+a failure of its own, described next. `make test-e2e` passes the chart the
+digest it pushed, so it deploys the build it just produced and nothing else.
+
+## A rebuilt local image doesn't run - the Pod keeps an earlier build
+
+**Symptom:** After a rebuild and another `make deploy`, the Pod runs a
+previous build: a change that should be there is missing, or the webhook
+admits an opted-in Pod without injecting it because the running build
+predates the label opt-in. The digest the Pods report differs from the one
+just pushed:
+
+```bash
+kubectl get pods -n muninn-system \
+  -o jsonpath='{range .items[*]}{.status.containerStatuses[0].imageID}{"\n"}{end}'
+cat bin/push.ref
+```
+
+**Cause:** A tag other than `latest` defaults to `imagePullPolicy:
+IfNotPresent`. A node that already holds an image under the tag never pulls
+it again, so a rebuild pushed under the same tag - `make push` always uses
+`e2e` - does not reach it. Deploying an unchanged reference also leaves the
+Deployment's Pod template as it was, so nothing rolls out.
+
+**Fix:** Deploy by digest, which changes with every build:
+
+```bash
+make push
+make deploy IMG=$(cat bin/push.ref)
+```
+
+On the tarball path, `make load` replaces the node's copy of the tag but the
+reference stays the same, so restart the Pods to pick the build up:
+
+```bash
+kubectl rollout restart -n muninn-system deploy/muninn deploy/muninn-webhook
+```
 
 ## Pod stuck with `ErrImagePull`
 
