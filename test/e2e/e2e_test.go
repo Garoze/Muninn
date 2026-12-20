@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	k8sscheme "k8s.io/client-go/kubernetes/scheme"
@@ -120,10 +121,9 @@ func TestE2E(t *testing.T) {
 
 	chartutil.EnsureDependencies(t)
 
-	// Uninstalling deletes the namespace the release owns, and Helm cannot
-	// write its release record into one that is still terminating - so a run
-	// started straight after a previous teardown fails at install without
-	// this.
+	// Teardown deletes the namespace, and Helm cannot write its release record
+	// into one that is still terminating - so a run started straight after a
+	// previous teardown fails at install without this.
 	waitForNamespaceGone(t, k8sClient, deployNamespace, 60*time.Second)
 
 	// Resolver only for now; the webhook subtest below turns it on with an
@@ -132,6 +132,12 @@ func TestE2E(t *testing.T) {
 	helmDeploy(t, repoRoot, nil, "install", "webhook.enabled=false")
 	t.Cleanup(func() {
 		helmUninstall(t, repoRoot, nil)
+		// Helm never deletes a namespace --create-namespace made, and
+		// cert-manager leaves the issued Secret in it.
+		deployNS := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: deployNamespace}}
+		if err := k8sClient.Delete(context.Background(), deployNS); err != nil && !apierrors.IsNotFound(err) {
+			t.Errorf("delete namespace %s: %v", deployNamespace, err)
+		}
 	})
 
 	podName := waitForPodReady(t, k8sClient, deployNamespace, 90*time.Second, deployAppLabels)
@@ -337,20 +343,32 @@ func runMake(t *testing.T, repoRoot, target string, vars ...string) {
 	}
 }
 
-// e2eImage splits MUNINN_E2E_IMAGE into the repository and tag the chart
-// wants as separate values, falling back to the locally-loaded tag. A digest
-// is deliberately not accepted here: this tier exists to exercise a build
-// that has not been published, and pinning one would defeat that.
-func e2eImage() (repo, tag string) {
+// e2eImage splits MUNINN_E2E_IMAGE into the values the chart takes
+// separately, falling back to the locally-loaded tag. The digest is what pins
+// the build just pushed: under IfNotPresent a tag resolves to whatever the
+// node cached under it first.
+func e2eImage() (repo, tag, digest string) {
 	ref := os.Getenv("MUNINN_E2E_IMAGE")
 	if ref == "" {
-		return localImageRepo, localImageTag
+		return localImageRepo, localImageTag, ""
+	}
+	return splitImageRef(ref)
+}
+
+// splitImageRef splits repo[:tag][@digest]. A reference with neither a tag
+// nor a digest gets "latest", as a container runtime would resolve it.
+func splitImageRef(ref string) (repo, tag, digest string) {
+	if i := strings.LastIndex(ref, "@"); i >= 0 {
+		ref, digest = ref[:i], ref[i+1:]
 	}
 	i := strings.LastIndex(ref, ":")
 	if i < 0 || strings.Contains(ref[i+1:], "/") {
-		return ref, "latest"
+		if digest != "" {
+			return ref, "", digest
+		}
+		return ref, "latest", ""
 	}
-	return ref[:i], ref[i+1:]
+	return ref[:i], ref[i+1:], digest
 }
 
 // helmDeploy runs `helm install` or `helm upgrade` for the chart against
@@ -366,8 +384,11 @@ func helmDeploy(t *testing.T, repoRoot string, env []string, action string, sets
 		// release record into it before applying anything.
 		args = append(args, "--create-namespace")
 	}
-	repo, tag := e2eImage()
+	repo, tag, digest := e2eImage()
 	args = append(args, "--set", "image.repository="+repo, "--set", "image.tag="+tag)
+	if digest != "" {
+		args = append(args, "--set", "image.digest="+digest)
+	}
 	for _, s := range sets {
 		args = append(args, "--set", s)
 	}
