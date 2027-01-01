@@ -19,7 +19,7 @@ Report a security vulnerability privately, as described in
 ## Getting started
 
 Follow the [README's "Quick start"](./README.md#quick-start)
-section: Go 1.26+, a Kubernetes cluster, and optionally `grpcurl`. You
+section: Go 1.27+, a Kubernetes cluster, and optionally `grpcurl`. You
 should be able to `make sample` and `make run` successfully before making
 changes.
 

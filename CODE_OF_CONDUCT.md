@@ -64,8 +64,9 @@ conduct, or activity unrelated to this project.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior
 within the scope above may be reported to the maintainer at
-**marcelogaroze@hotmail.com**. All complaints will be reviewed and
-investigated promptly and fairly.
+**muninn-conduct@googlegroups.com**, a private group that only the
+maintainer can read. All complaints will be reviewed and investigated
+promptly and fairly.
 
 All maintainers are obligated to respect the privacy and security of the
 reporter of any incident.

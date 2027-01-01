@@ -41,15 +41,20 @@ Re-running `make deploy` upgrades the existing release rather than failing,
 so changing a value is the same command with a different `HELM_ARGS`.
 
 To run a local build instead - developing against a change not published
-yet - build and load it under a distinct tag first, then point `deploy` at
-that tag. A tag other than `latest` defaults to `imagePullPolicy:
-IfNotPresent`, so the Pod uses what was just loaded rather than pulling the
-real image out from under it:
+yet - build it first, then point `deploy` at exactly what was built.
+`make push` builds into a local registry and records the reference it
+published, digest included, in `bin/push.ref`:
 
 ```bash
-make push                                          # build into a local registry
-make deploy IMG=localhost:5000/muninn:e2e          # install, pointed at that build
+make push                              # build into a local registry
+make deploy IMG=$(cat bin/push.ref)    # install, pointed at that exact build
 ```
+
+The digest is what makes a rebuild take effect. A tag other than `latest`
+defaults to `imagePullPolicy: IfNotPresent`, so a node that already holds an
+image under the tag keeps running it however often the tag is pushed again.
+Each build has its own digest, so each deploy changes the Pod template and
+the node pulls that build.
 
 `make push` starts a registry on `localhost:5000` and builds straight into
 it, which needs no root. It works wherever the node shares this host's
@@ -63,6 +68,14 @@ A cluster that cannot reach it takes the image as a tarball instead:
 make image IMG=ghcr.io/garoze/muninn:local   # build via ko into bin/image.tar
 make load                                     # import into k3s's containerd; needs sudo
 make deploy IMG=ghcr.io/garoze/muninn:local   # install, pointed at the local build
+```
+
+`make load` replaces the node's copy of the tag, but the reference stays the
+same, so a redeploy leaves the Pod template unchanged and running Pods keep
+the previous build. Restart them after loading a rebuild:
+
+```bash
+kubectl rollout restart -n muninn-system deploy/muninn deploy/muninn-webhook
 ```
 
 > [!NOTE]
