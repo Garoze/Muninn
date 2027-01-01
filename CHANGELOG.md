@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2-alpha](https://github.com/Garoze/Muninn/compare/v0.4.1...v0.4.2-alpha) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** clear three OTLP trace exporter advisories ([5733ae2](https://github.com/Garoze/Muninn/commit/5733ae2e4b50346c3e6dc5148dee5d01747d901e))
+
 ## 0.4.1 (2026-12-20)
 
 
